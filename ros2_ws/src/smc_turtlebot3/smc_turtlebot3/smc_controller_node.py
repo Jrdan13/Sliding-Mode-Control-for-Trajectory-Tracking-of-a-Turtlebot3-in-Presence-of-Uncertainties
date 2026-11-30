@@ -247,11 +247,6 @@ class SMCControllerNode(Node):
                 self.command_v = 0.0
             self.publish_velocity(self.command_v, self.command_w)
 
-            if int((now.nanoseconds * 1e-9) * 2) % 2 == 0:
-                self.get_logger().info(
-                    f"Acquiring path start | distance={distance:.3f} m "
-                    f"heading_error={heading_error:+.3f} rad"
-                )
             return
 
         elapsed = (now - self.start_time).nanoseconds * 1e-9
