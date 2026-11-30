@@ -11,7 +11,7 @@ import time
 import rclpy
 from geometry_msgs.msg import PoseStamped, Twist
 from std_srvs.srv import Trigger
-from nav_msgs.msg import Odometry
+from nav_msgs.msg import Odometry, Path
 from rclpy.node import Node
 
 from smc_turtlebot3.data_logger import ExperimentLogger
@@ -71,6 +71,9 @@ class SMCControllerNode(Node):
         self.generator = PaperTrajectoryGenerator(self.trajectory_name)
         self.publisher = self.create_publisher(Twist, str(self.get_parameter("cmd_vel_topic").value), 10)
         self.reference_publisher = self.create_publisher(PoseStamped, "/smc/reference_pose", 10)
+        self.reference_path_publisher = self.create_publisher(Path, "/smc/reference_path", 10)
+        self.actual_path_publisher = self.create_publisher(Path, "/smc/actual_path", 10)
+        self.actual_path = Path()
         self.subscription = self.create_subscription(Odometry, str(self.get_parameter("odom_topic").value), self.odom_callback, 10)
         self.state = None
         self.last_odom_wall = None
@@ -125,6 +128,21 @@ class SMCControllerNode(Node):
         self.command_v = 0.0
         self.command_w = 0.0
         self.logger = ExperimentLogger(self.trajectory_name, str(self.get_parameter("results_dir").value))
+        self.actual_path = Path()
+        self.actual_path.header.frame_id = "odom"
+        reference_path = Path()
+        reference_path.header.frame_id = "odom"
+        x0, y0, yaw0 = self.origin
+        c, s = math.cos(yaw0), math.sin(yaw0)
+        for px, py in self.generator.points:
+            pose = PoseStamped()
+            pose.header.frame_id = "odom"
+            pose.pose.position.x = x0 + c * px - s * py
+            pose.pose.position.y = y0 + s * px + c * py
+            pose.pose.orientation.z = math.sin(yaw0 / 2.0)
+            pose.pose.orientation.w = math.cos(yaw0 / 2.0)
+            reference_path.poses.append(pose)
+        self.reference_path_publisher.publish(reference_path)
         response.success = True
         response.message = f"Started {self.trajectory_name}. CSV: {self.logger.path}"
         self.get_logger().info(response.message)
@@ -206,6 +224,16 @@ class SMCControllerNode(Node):
         reference_msg.pose.orientation.z = math.sin(reference.theta / 2.0)
         reference_msg.pose.orientation.w = math.cos(reference.theta / 2.0)
         self.reference_publisher.publish(reference_msg)
+        actual_pose = PoseStamped()
+        actual_pose.header.stamp = now.to_msg()
+        actual_pose.header.frame_id = "odom"
+        actual_pose.pose.position.x = self.state.x
+        actual_pose.pose.position.y = self.state.y
+        actual_pose.pose.orientation.z = math.sin(self.state.theta / 2.0)
+        actual_pose.pose.orientation.w = math.cos(self.state.theta / 2.0)
+        self.actual_path.header.stamp = now.to_msg()
+        self.actual_path.poses.append(actual_pose)
+        self.actual_path_publisher.publish(self.actual_path)
 
         try:
             smc = compute_smc(self.state, reference, self.params)
