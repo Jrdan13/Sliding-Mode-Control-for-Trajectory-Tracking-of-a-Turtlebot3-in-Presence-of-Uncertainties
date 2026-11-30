@@ -140,6 +140,7 @@ def compute_smc(state: RobotState, reference: ReferenceState,
         + y_dot * theta_error_rate * math.cos(reference.theta)
         - reference.angular_acceleration * y_e
         - reference.angular_velocity * y_error_rate
+        - reference.linear_acceleration
         - params.gamma_1 * x_error_rate
     )
     d_2 = (
