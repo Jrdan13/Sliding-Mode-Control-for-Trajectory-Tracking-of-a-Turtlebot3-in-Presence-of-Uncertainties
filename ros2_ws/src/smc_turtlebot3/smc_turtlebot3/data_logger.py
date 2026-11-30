@@ -6,7 +6,8 @@ from pathlib import Path
 
 class ExperimentLogger:
     FIELDS = [
-        "time_s", "disturbance_active", "trajectory", "reference_x", "reference_y", "reference_theta",
+        "time_s", "disturbance_active", "disturbance_linear", "disturbance_angular",
+        "nominal_command_v", "nominal_command_omega", "trajectory", "reference_x", "reference_y", "reference_theta",
         "actual_x", "actual_y", "actual_theta", "x_error", "y_error",
         "theta_error", "s1", "s2", "d1", "d2", "k1", "k2", "u1", "u2",
         "reference_v", "reference_omega", "command_v", "command_omega"
