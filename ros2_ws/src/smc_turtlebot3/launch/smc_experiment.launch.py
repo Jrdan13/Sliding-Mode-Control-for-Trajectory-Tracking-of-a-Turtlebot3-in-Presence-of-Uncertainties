@@ -6,6 +6,7 @@ from launch.actions import IncludeLaunchDescription, SetEnvironmentVariable, Dec
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
+from launch_ros.parameter_descriptions import ParameterValue
 from launch_ros.actions import Node
 
 
@@ -26,9 +27,9 @@ def generate_launch_description():
             os.path.join(package_share, "config", "controller.yaml"),
             {
                 "trajectory": trajectory,
-                "initial_x_error": initial_error,
-                "delta_alpha_max": delta_alpha,
-                "delta_beta_max": delta_beta,
+                "initial_x_error": ParameterValue(initial_error, value_type=float),
+                "delta_alpha_max": ParameterValue(delta_alpha, value_type=float),
+                "delta_beta_max": ParameterValue(delta_beta, value_type=float),
                 "use_sim_time": True,
             },
         ],
