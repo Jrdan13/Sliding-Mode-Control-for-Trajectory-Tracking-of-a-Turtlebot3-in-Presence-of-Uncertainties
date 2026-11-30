@@ -30,7 +30,7 @@ class SMCControllerNode(Node):
         super().__init__("smc_controller")
         defaults = {
             "odom_topic": "/odom", "cmd_vel_topic": "/cmd_vel",
-            "trajectory": "trajectory_1", "initial_x_error": 0.50,
+            "trajectory": "figure_eight", "initial_x_error": 0.50,
             "control_rate": 10.0,
             "robot_mass": 1.145, "yaw_inertia": 0.0215,
             "wheel_radius": 0.033, "half_wheel_separation": 0.080,
