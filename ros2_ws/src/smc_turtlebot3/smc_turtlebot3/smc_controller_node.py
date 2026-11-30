@@ -10,6 +10,7 @@ import time
 
 import rclpy
 from geometry_msgs.msg import Twist
+from std_srvs.srv import Trigger
 from nav_msgs.msg import Odometry
 from rclpy.node import Node
 
@@ -75,16 +76,20 @@ class SMCControllerNode(Node):
         self.origin = None
         self.start_time = None
         self.last_control_time = None
+        self.started = False
         self.command_v = 0.0
         self.command_w = 0.0
         self.logger = None
         self.finished = False
         self.last_log_second = -1
+        self.start_service = self.create_service(Trigger, "/smc/start", self.start_experiment)
+        self.stop_service = self.create_service(Trigger, "/smc/stop", self.stop_experiment)
         rate = float(self.get_parameter("control_rate").value)
         if rate <= 0.0:
             raise ValueError("control_rate must be positive")
         self.timer = self.create_timer(1.0 / rate, self.control_callback)
-        self.get_logger().info("Paper SMC acceleration law active; waiting for odometry.")
+        self.publish_velocity(0.0, 0.0)
+        self.get_logger().info("SMC controller ready. Robot held stationary; call /smc/start to begin.")
 
     def odom_callback(self, msg):
         yaw = quaternion_to_yaw(msg.pose.pose.orientation)
@@ -99,14 +104,42 @@ class SMCControllerNode(Node):
                 self.state.x - offset * math.cos(yaw),
                 self.state.y - offset * math.sin(yaw), yaw,
             )
-            self.start_time = self.get_clock().now()
-            self.last_control_time = self.start_time
-            self.command_v = self.state.linear_velocity
-            self.command_w = self.state.angular_velocity
-            self.logger = ExperimentLogger(self.trajectory_name, str(self.get_parameter("results_dir").value))
-            self.get_logger().info(
-                f"Reference initialized with xe(0)={offset:.3f} m. CSV: {self.logger.path}"
-            )
+            self.command_v = 0.0
+            self.command_w = 0.0
+            self.get_logger().info(f"Initial pose acquired. Reference start is {offset:.3f} m behind the robot.")
+
+    def start_experiment(self, request, response):
+        if self.state is None or self.origin is None:
+            response.success = False
+            response.message = "Waiting for odometry; Gazebo pose is not available."
+            return response
+        if self.started:
+            response.success = False
+            response.message = "Experiment is already running."
+            return response
+        self.start_time = self.get_clock().now()
+        self.last_control_time = self.start_time
+        self.started = True
+        self.finished = False
+        self.command_v = 0.0
+        self.command_w = 0.0
+        self.logger = ExperimentLogger(self.trajectory_name, str(self.get_parameter("results_dir").value))
+        response.success = True
+        response.message = f"Started {self.trajectory_name}. CSV: {self.logger.path}"
+        self.get_logger().info(response.message)
+        return response
+
+    def stop_experiment(self, request, response):
+        self.started = False
+        self.finished = True
+        self.publish_velocity(0.0, 0.0)
+        if self.logger is not None:
+            self.logger.close()
+            self.logger = None
+        response.success = True
+        response.message = "Experiment stopped; zero velocity commanded."
+        self.get_logger().info(response.message)
+        return response
 
     @staticmethod
     def clamp(value, limit):
@@ -133,7 +166,11 @@ class SMCControllerNode(Node):
         )
 
     def control_callback(self):
-        if self.state is None or self.origin is None or self.finished:
+        if self.state is None or self.origin is None:
+            self.publish_velocity(0.0, 0.0)
+            return
+        if not self.started or self.finished:
+            self.publish_velocity(0.0, 0.0)
             return
         if self.last_odom_wall is None or time.monotonic() - self.last_odom_wall > float(self.get_parameter("odom_timeout").value):
             self.publish_velocity(0.0, 0.0)
@@ -201,11 +238,7 @@ class SMCControllerNode(Node):
                 f"| v={self.command_v:+.3f} w={self.command_w:+.3f}"
             )
 
-        if elapsed >= self.generator.duration + 5.0:
-            self.publish_velocity(0.0, 0.0)
-            self.finished = True
-            self.logger.close()
-            self.get_logger().info(f"Experiment completed. Data saved to {self.logger.path}")
+        # Closed reference paths repeat indefinitely until /smc/stop or Ctrl+C.
 
     def destroy_node(self):
         self.publish_velocity(0.0, 0.0)
