@@ -1,0 +1,19 @@
+smc_controller:
+  ros__parameters:
+    use_sim_time: true
+    odom_topic: /odom
+    cmd_vel_topic: /cmd_vel
+    trajectory: trajectory_1
+    initial_x_error: 0.50
+    control_rate: 50.0
+    alpha_nom: 1.0
+    beta_nom: 1.0
+    delta_alpha_max: 0.0
+    delta_beta_max: 0.0
+    boundary_layer: 0.05
+    max_linear_speed: 0.22
+    max_angular_speed: 2.0
+    max_linear_acceleration: 0.50
+    max_angular_acceleration: 2.0
+    odom_timeout: 0.50
+    results_dir: results
