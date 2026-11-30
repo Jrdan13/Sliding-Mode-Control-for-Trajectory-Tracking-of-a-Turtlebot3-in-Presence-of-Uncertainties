@@ -8,6 +8,7 @@ from pathlib import Path
 
 import matplotlib.pyplot as plt
 from matplotlib.animation import FuncAnimation
+from smc_turtlebot3.trajectory_generator import PaperTrajectoryGenerator
 
 
 def newest_csv(folder):
@@ -37,6 +38,11 @@ def as_float(rows, key):
 
 def main():
     folder = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("results")
+    trajectory_name = sys.argv[2] if len(sys.argv) > 2 else "figure_eight"
+    initial_error = float(sys.argv[3]) if len(sys.argv) > 3 else 0.50
+    generator = PaperTrajectoryGenerator(trajectory_name)
+    reference_x = [point[0] - initial_error for point in generator.points]
+    reference_y = [point[1] for point in generator.points]
     plt.ion()
     fig, axes = plt.subplots(2, 2, figsize=(13, 8))
     ax_path, ax_err, ax_s, ax_cmd = axes.flat
@@ -45,11 +51,13 @@ def main():
 
     # Create artists once. Only their data changes, so the plots visibly grow
     # in real time instead of being cleared/re-rendered from scratch.
-    ref_line, = ax_path.plot([], [], "--", label="Reference", linewidth=1.5)
+    ref_line, = ax_path.plot(reference_x, reference_y, "--", label="Analytical reference", linewidth=1.8)
+    ax_path.plot([reference_x[0]], [reference_y[0]], "s", markersize=8, label="Reference start")
+    ax_path.plot([0.0], [0.0], "o", markersize=8, label="Robot initial position")
     robot_line, = ax_path.plot([], [], label="Robot", linewidth=1.8)
     start_mark, = ax_path.plot([], [], "o", label="Start")
     current_mark, = ax_path.plot([], [], "x", markersize=9, label="Current")
-    ax_path.set_title("XY trajectory"); ax_path.set_xlabel("x (m)"); ax_path.set_ylabel("y (m)")
+    ax_path.set_title(f"Analytical path: {trajectory_name}"); ax_path.set_xlabel("x (m)"); ax_path.set_ylabel("y (m)")
     ax_path.grid(True); ax_path.legend(loc="best"); ax_path.set_aspect("equal", adjustable="datalim")
 
     err_lines = [ax_err.plot([], [], label=n)[0] for n in ("ex (m)", "ey (m)", "eθ (rad)")]
@@ -69,7 +77,7 @@ def main():
         path = newest_csv(folder)
         rows = load_rows(path)
         if not rows:
-            fig.suptitle(f"LIVE monitor — waiting for experiment CSV in {folder}")
+            fig.suptitle(f"READY — {trajectory_name} | Robot stationary | Call /smc/start to run")
             return
         if path != last_file:
             last_file = path
@@ -87,7 +95,7 @@ def main():
 
         # Reference path is complete as a visual guide; robot path and marker
         # are updated with each incoming CSV sample.
-        ref_line.set_data(rx, ry)
+        ref_line.set_data(reference_x, reference_y)
         robot_line.set_data(x, y)
         start_mark.set_data([x[0]], [y[0]])
         current_mark.set_data([x[-1]], [y[-1]])
