@@ -1,10 +1,15 @@
 #!/usr/bin/env python3
-"""Compute tracking metrics from one SMC experiment CSV."""
+"""Generate quantitative SMC experiment metrics and report plots from CSV."""
 import csv
+import json
 import math
 import statistics
 import sys
 from pathlib import Path
+
+
+def rms(values):
+    return math.sqrt(statistics.mean(v * v for v in values)) if values else float("nan")
 
 
 def main():
@@ -13,26 +18,40 @@ def main():
     path = Path(sys.argv[1])
     with path.open(newline="", encoding="utf-8") as stream:
         rows = list(csv.DictReader(stream))
-    if not rows:
-        raise SystemExit("The CSV contains no samples.")
+    if len(rows) < 2:
+        raise SystemExit("The CSV must contain at least two samples.")
 
     def values(key):
-        return [float(row[key]) for row in rows]
+        try:
+            return [float(row[key]) for row in rows]
+        except (KeyError, ValueError) as exc:
+            raise SystemExit(f"Missing or invalid CSV column: {key}") from exc
 
-    metrics = {}
-    for key in ("x_error", "y_error", "theta_error"):
+    times = values("time_s")
+    metrics = {
+        "file": str(path),
+        "samples": len(rows),
+        "duration_s": times[-1] - times[0],
+        "tracking_error": {},
+        "sliding_surfaces": {},
+        "control_effort": {},
+    }
+    error_keys = ("x_error", "y_error", "theta_error")
+    for key in error_keys:
         data = values(key)
-        metrics[key] = {
-            "rms": math.sqrt(statistics.mean(v * v for v in data)),
+        metrics["tracking_error"][key] = {
+            "rms": rms(data),
+            "mean_abs": statistics.mean(abs(v) for v in data),
             "max_abs": max(abs(v) for v in data),
         }
+    for key in ("s1", "s2"):
+        data = values(key)
+        metrics["sliding_surfaces"][key] = {"rms": rms(data), "max_abs": max(abs(v) for v in data)}
+    for key in ("u1", "u2", "command_v", "command_omega"):
+        data = values(key)
+        metrics["control_effort"][key] = {"rms": rms(data), "max_abs": max(abs(v) for v in data)}
 
-    theta_deg = [abs(v) * 180.0 / math.pi for v in values("theta_error")]
-    metrics["theta_error"]["max_abs_deg"] = max(theta_deg)
-    metrics["samples"] = len(rows)
-    metrics["duration_s"] = values("time_s")[-1] - values("time_s")[0]
-
-    convergence_time = None
+    settling = None
     for i, row in enumerate(rows):
         if all(
             abs(float(sample["x_error"])) < 0.05
@@ -40,20 +59,73 @@ def main():
             and abs(float(sample["theta_error"])) < math.radians(5.0)
             for sample in rows[i:]
         ):
-            convergence_time = float(row["time_s"])
+            settling = times[i]
             break
-    metrics["settling_time_s"] = convergence_time
+    metrics["settling_time_s_5cm_5deg"] = settling
 
-    print(f"File: {path}")
-    print(f"Samples: {metrics['samples']}, duration: {metrics['duration_s']:.2f} s")
-    for key in ("x_error", "y_error", "theta_error"):
-        unit = "rad" if key == "theta_error" else "m"
-        print(
-            f"{key}: RMS={metrics[key]['rms']:.5f} {unit}, "
-            f"max_abs={metrics[key]['max_abs']:.5f} {unit}"
+    disturbance_indices = [
+        i for i, row in enumerate(rows)
+        if int(float(row.get("disturbance_active", 0))) == 1
+    ]
+    if disturbance_indices:
+        start, end = disturbance_indices[0], disturbance_indices[-1]
+        post_peak = max(
+            math.hypot(float(row["x_error"]), float(row["y_error"]))
+            for row in rows[start:]
         )
-    print(f"Maximum orientation error: {metrics['theta_error']['max_abs_deg']:.3f} deg")
-    print(f"Settling time (5 cm, 5 deg): {convergence_time}")
+        recovery = None
+        for i in range(end + 1, len(rows)):
+            if all(
+                math.hypot(float(sample["x_error"]), float(sample["y_error"])) < 0.05
+                and abs(float(sample["theta_error"])) < math.radians(5.0)
+                for sample in rows[i:]
+            ):
+                recovery = times[i] - times[end]
+                break
+        metrics["disturbance"] = {
+            "start_s": times[start], "end_s": times[end],
+            "peak_position_error_after_start_m": post_peak,
+            "recovery_time_after_end_s": recovery,
+        }
+
+    output_json = path.with_suffix(".metrics.json")
+    output_json.write_text(json.dumps(metrics, indent=2), encoding="utf-8")
+    print(f"Metrics: {output_json}")
+    print(f"Samples: {metrics['samples']} | duration: {metrics['duration_s']:.2f} s")
+    for key, label in (("x_error", "Longitudinal"), ("y_error", "Lateral"), ("theta_error", "Heading")):
+        unit = "rad" if key == "theta_error" else "m"
+        item = metrics["tracking_error"][key]
+        print(f"{label:12s}: RMS={item['rms']:.4f} {unit} | max={item['max_abs']:.4f} {unit}")
+    print(f"Settling time (5 cm / 5 deg): {settling}")
+    for key, item in metrics["sliding_surfaces"].items():
+        print(f"{key}: RMS={item['rms']:.4f} | max={item['max_abs']:.4f}")
+
+    try:
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+    except ImportError:
+        print("Matplotlib unavailable: JSON metrics generated; plots skipped.")
+        return
+
+    fig, ax = plt.subplots(figsize=(8, 6))
+    ax.plot(values("reference_x"), values("reference_y"), "--", label="Reference")
+    ax.plot(values("actual_x"), values("actual_y"), label="Robot")
+    ax.set_xlabel("x (m)"); ax.set_ylabel("y (m)"); ax.set_title("SMC trajectory tracking")
+    ax.axis("equal"); ax.grid(True); ax.legend()
+    fig.tight_layout(); fig.savefig(path.with_name(path.stem + "_trajectory.png"), dpi=160); plt.close(fig)
+
+    fig, axes = plt.subplots(3, 1, figsize=(9, 8), sharex=True)
+    for ax, key, label in zip(axes, error_keys, ("Longitudinal error (m)", "Lateral error (m)", "Heading error (rad)")):
+        ax.plot(times, values(key)); ax.set_ylabel(label); ax.grid(True)
+    axes[-1].set_xlabel("Time (s)")
+    fig.tight_layout(); fig.savefig(path.with_name(path.stem + "_errors.png"), dpi=160); plt.close(fig)
+
+    fig, ax = plt.subplots(figsize=(9, 4))
+    ax.plot(times, values("s1"), label="s1"); ax.plot(times, values("s2"), label="s2")
+    ax.set_xlabel("Time (s)"); ax.set_title("Sliding surfaces"); ax.grid(True); ax.legend()
+    fig.tight_layout(); fig.savefig(path.with_name(path.stem + "_sliding.png"), dpi=160); plt.close(fig)
+    print("Plots generated: *_trajectory.png, *_errors.png, *_sliding.png")
 
 
 if __name__ == "__main__":
