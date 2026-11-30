@@ -7,6 +7,7 @@ from launch.actions import IncludeLaunchDescription, SetEnvironmentVariable, Dec
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
+from launch_ros.parameter_descriptions import ParameterValue
 from launch_ros.actions import Node
 
 
@@ -31,6 +32,7 @@ def generate_launch_description():
                 "trajectory": trajectory,
                 "initial_x_error": initial_error,
                 "use_sim_time": True,
+                "disturbance_enabled": ParameterValue(enable_disturbance, value_type=bool),
             },
         ],
     )
