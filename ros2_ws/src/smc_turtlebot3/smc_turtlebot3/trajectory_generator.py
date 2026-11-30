@@ -1,4 +1,4 @@
-"""Analytical closed reference paths for repeated SMC tracking experiments."""
+"""Analytical reference paths for single-pass SMC tracking experiments."""
 import bisect
 import math
 from smc_turtlebot3.smc_core import ReferenceState
@@ -103,7 +103,7 @@ class PaperTrajectoryGenerator:
         return total+max(0.0,t-knots[-1][0])*knots[-1][1]
 
     def _path_at_distance(self,distance):
-        distance=float(distance)%self.length
+        distance=max(0.0, min(self.length, float(distance)))
         i=min(len(self.distance)-2,bisect.bisect_right(self.distance,distance)-1)
         ds=self.distance[i+1]-self.distance[i]
         u=0.0 if ds<=1e-12 else (distance-self.distance[i])/ds
@@ -114,7 +114,7 @@ class PaperTrajectoryGenerator:
 
     def sample(self,t):
         t=max(0.0,float(t))
-        d=self._distance_at_time(t)%self.length
+        d=min(self.length, self._distance_at_time(t))
         x,y,theta,k=self._path_at_distance(d)
         v=self.speed(t)
         eps=.01
@@ -128,4 +128,19 @@ class PaperTrajectoryGenerator:
 
     @property
     def duration(self):
-        return math.inf
+        """Time required to traverse the path exactly once."""
+        knots = self._speed_knots()
+        distance = 0.0
+        for (ta, va), (tb, vb) in zip(knots, knots[1:]):
+            segment_time = tb - ta
+            segment_distance = 0.5 * (va + vb) * segment_time
+            if distance + segment_distance >= self.length:
+                remaining = self.length - distance
+                acceleration = (vb - va) / segment_time
+                if abs(acceleration) < 1e-12:
+                    return ta + remaining / max(va, 1e-12)
+                discriminant = va * va + 2.0 * acceleration * remaining
+                return ta + (-va + math.sqrt(max(0.0, discriminant))) / acceleration
+            distance += segment_distance
+        cruise_speed = knots[-1][1]
+        return knots[-1][0] + (self.length - distance) / cruise_speed
