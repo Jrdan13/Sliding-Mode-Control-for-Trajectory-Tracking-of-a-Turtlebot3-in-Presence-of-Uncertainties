@@ -40,7 +40,10 @@ class SMCControllerNode(Node):
             "max_linear_speed": 0.22, "max_angular_speed": 1.5,
             "max_linear_acceleration": 0.60, "max_angular_acceleration": 3.0,
             "odom_timeout": 0.50, "results_dir": "results",
-            "disturbance_start": 10.0, "disturbance_duration": 0.25,
+            "disturbance_start": 10.0, "disturbance_duration": 1.5,
+            "disturbance_linear_velocity": 0.0, "disturbance_angular_velocity": 0.9,
+            "recovery_tolerance": 0.05, "recovery_heading_tolerance": 0.10,
+            "recovery_timeout": 15.0,
         }
         for name, value in defaults.items():
             self.declare_parameter(name, value)
@@ -250,20 +253,27 @@ class SMCControllerNode(Node):
             return
 
         elapsed = (now - self.start_time).nanoseconds * 1e-9
-        if elapsed >= self.generator.duration:
-            self.publish_velocity(0.0, 0.0)
-            self.started = False
-            self.finished = True
-            self.phase = "idle"
-            if self.logger is not None:
-                self.logger.close()
-                self.logger = None
-            self.get_logger().info(
-                f"Trajectory completed after one pass ({self.generator.duration:.2f} s). Robot stopped."
+        trajectory_finished = elapsed >= self.generator.duration
+        if trajectory_finished:
+            final_elapsed = self.generator.duration
+            if elapsed - final_elapsed > float(self.get_parameter("recovery_timeout").value):
+                self.publish_velocity(0.0, 0.0)
+                self.started = False
+                self.finished = True
+                self.phase = "idle"
+                if self.logger is not None:
+                    self.logger.close()
+                    self.logger = None
+                self.get_logger().error("Recovery timeout: final reference point was not reached.")
+                return
+            reference = self.reference_at(final_elapsed)
+            reference = ReferenceState(
+                x=reference.x, y=reference.y, theta=reference.theta,
+                linear_velocity=0.0, angular_velocity=0.0,
+                linear_acceleration=0.0, angular_acceleration=0.0,
             )
-            return
-
-        reference = self.reference_at(elapsed)
+        else:
+            reference = self.reference_at(elapsed)
         reference_msg = PoseStamped()
         reference_msg.header.stamp = now.to_msg()
         reference_msg.header.frame_id = "odom"
@@ -319,20 +329,33 @@ class SMCControllerNode(Node):
             self.command_w + a_w * dt,
             float(self.get_parameter("max_angular_speed").value),
         )
-        self.publish_velocity(self.command_v, self.command_w)
-
         disturbance_start = float(self.get_parameter("disturbance_start").value)
         disturbance_end = disturbance_start + float(self.get_parameter("disturbance_duration").value)
-        disturbance_active = int(disturbance_start <= elapsed <= disturbance_end)
+        disturbance_active = int(disturbance_start <= elapsed < disturbance_end)
+        disturbance_v = float(self.get_parameter("disturbance_linear_velocity").value) if disturbance_active else 0.0
+        disturbance_w = float(self.get_parameter("disturbance_angular_velocity").value) if disturbance_active else 0.0
+        applied_v = self.clamp(
+            self.command_v + disturbance_v,
+            float(self.get_parameter("max_linear_speed").value),
+        )
+        applied_w = self.clamp(
+            self.command_w + disturbance_w,
+            float(self.get_parameter("max_angular_speed").value),
+        )
+        self.publish_velocity(applied_v, applied_w)
+
         self.logger.write(
-            time_s=elapsed, disturbance_active=disturbance_active, trajectory=self.trajectory_name,
+            time_s=elapsed, disturbance_active=disturbance_active,
+            disturbance_linear=disturbance_v, disturbance_angular=disturbance_w,
+            nominal_command_v=self.command_v, nominal_command_omega=self.command_w,
+            trajectory=self.trajectory_name,
             reference_x=reference.x, reference_y=reference.y, reference_theta=reference.theta,
             actual_x=self.state.x, actual_y=self.state.y, actual_theta=self.state.theta,
             x_error=smc.x_error, y_error=smc.y_error, theta_error=smc.theta_error,
             s1=smc.s_1, s2=smc.s_2, d1=smc.d_1, d2=smc.d_2,
             k1=smc.k_1, k2=smc.k_2, u1=smc.u_1, u2=smc.u_2,
             reference_v=reference.linear_velocity, reference_omega=reference.angular_velocity,
-            command_v=self.command_v, command_omega=self.command_w,
+            command_v=applied_v, command_omega=applied_w,
         )
 
         second = int(elapsed)
@@ -345,7 +368,28 @@ class SMCControllerNode(Node):
                 f"| v={self.command_v:+.3f} w={self.command_w:+.3f}"
             )
 
-        # The experiment ends automatically after one complete reference pass.
+        if trajectory_finished:
+            final_position_error = math.hypot(reference.x - self.state.x, reference.y - self.state.y)
+            final_heading_error = abs(wrap_angle(reference.theta - self.state.theta))
+            if (final_position_error <= float(self.get_parameter("recovery_tolerance").value)
+                    and final_heading_error <= float(self.get_parameter("recovery_heading_tolerance").value)
+                    and abs(self.state.linear_velocity) < 0.04
+                    and abs(self.state.angular_velocity) < 0.08):
+                self.publish_velocity(0.0, 0.0)
+                self.started = False
+                self.finished = True
+                self.phase = "idle"
+                if self.logger is not None:
+                    self.logger.close()
+                    self.logger = None
+                self.get_logger().info(
+                    f"Trajectory completed and final point recovered: "
+                    f"position_error={final_position_error:.3f} m, "
+                    f"heading_error={final_heading_error:.3f} rad."
+                )
+                return
+
+        # The experiment ends after the final reference point is reached.
 
     def destroy_node(self):
         self.publish_velocity(0.0, 0.0)
