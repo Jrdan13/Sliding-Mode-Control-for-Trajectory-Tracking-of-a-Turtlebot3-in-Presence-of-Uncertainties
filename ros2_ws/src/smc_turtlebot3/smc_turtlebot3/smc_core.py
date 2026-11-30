@@ -169,11 +169,16 @@ def compute_smc(state: RobotState, reference: ReferenceState,
     ) / beta_upper
 
     u_eq_1 = -d_1 / (params.alpha_nom * cos_theta_e)
-    u_eq_2 = -d_2 / params.beta_nom
+    # From theta_error = theta_robot - theta_reference and
+    # theta_ddot_robot = beta * u_2:
+    # s2_dot = beta * u_2 - d_2. Therefore s2_dot = 0 gives
+    # u_eq_2 = +d_2 / beta_nom (not -d_2 / beta_nom).
+    # The minus sign printed in Eq. (26) is inconsistent with Eqs. (7),
+    # (16), (20), and (27); using it reverses the angular feedforward.
+    u_eq_2 = d_2 / params.beta_nom
 
-    # Correct reaching direction: u = u_eq - signed_k.
-    # This realizes the sign reversal required by Eq. (23) on both sides
-    # of each sliding surface, with the boundary layer from Eq. (25).
+    # Reaching law: s_dot = -Q*s - P*sat(s/phi).
+    # k_i is the signed robust correction from Eq. (28).
     u_1 = u_eq_1 - k_1
     u_2 = u_eq_2 - k_2
 
