@@ -352,13 +352,15 @@ class SMCControllerNode(Node):
             final_elapsed = self.generator.duration
             if elapsed - final_elapsed > float(self.get_parameter("recovery_timeout").value):
                 self.publish_velocity(0.0, 0.0)
+                self.command_v = 0.0
+                self.command_w = 0.0
                 self.started = False
                 self.finished = True
                 self.phase = "idle"
                 if self.logger is not None:
                     self.logger.close()
                     self.logger = None
-                self.get_logger().error("Recovery timeout: final reference point was not reached.")
+                self.get_logger().error("Recovery timeout: robot stopped for safety; final reference point was not reached.")
                 return
             reference = self.reference_at(final_elapsed)
             reference = ReferenceState(
@@ -400,6 +402,51 @@ class SMCControllerNode(Node):
                 self.logger.close()
                 self.logger = None
             self.get_logger().error(f"Experiment aborted by SMC validity limit: {exc}")
+            return
+
+        # At the end of the reference trajectory, use a dedicated pose
+        # regulator instead of integrating the SMC acceleration. This avoids
+        # carrying the previous cruise velocity into the final-point hold.
+        if trajectory_finished:
+            dx_final = reference.x - self.state.x
+            dy_final = reference.y - self.state.y
+            distance_final = math.hypot(dx_final, dy_final)
+            final_heading_error = wrap_angle(reference.theta - self.state.theta)
+            position_tolerance = float(self.get_parameter("recovery_tolerance").value)
+            heading_tolerance = float(self.get_parameter("recovery_heading_tolerance").value)
+
+            if distance_final > position_tolerance:
+                target_heading = math.atan2(dy_final, dx_final)
+                heading_error = wrap_angle(target_heading - self.state.theta)
+                self.command_w = self.clamp(1.8 * heading_error, 0.55)
+                if abs(heading_error) > 0.45:
+                    self.command_v = 0.0
+                else:
+                    self.command_v = min(0.10, 0.65 * distance_final) * max(0.0, math.cos(heading_error))
+            else:
+                self.command_v = 0.0
+                self.command_w = self.clamp(1.5 * final_heading_error, 0.45)
+
+            if distance_final <= position_tolerance and abs(final_heading_error) <= heading_tolerance:
+                self.command_v = 0.0
+                self.command_w = 0.0
+
+            self.publish_velocity(self.command_v, self.command_w)
+            if (distance_final <= position_tolerance
+                    and abs(final_heading_error) <= heading_tolerance
+                    and abs(self.state.linear_velocity) < 0.04
+                    and abs(self.state.angular_velocity) < 0.08):
+                self.started = False
+                self.finished = True
+                self.phase = "idle"
+                if self.logger is not None:
+                    self.logger.close()
+                    self.logger = None
+                self.get_logger().info(
+                    f"Trajectory completed and robot stopped: "
+                    f"position_error={distance_final:.3f} m, "
+                    f"heading_error={final_heading_error:.3f} rad."
+                )
             return
 
         # Acceleration-to-velocity adapter for the stock Gazebo diff-drive
