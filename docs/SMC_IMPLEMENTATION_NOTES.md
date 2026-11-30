@@ -1,77 +1,58 @@
 # SMC implementation notes
 
-## Scientific source
+## Active control law
 
-The controller is based on R. Solea, A. Filipescu and U. Nunes,
-"Sliding-Mode Control for Trajectory-Tracking of a Wheeled Mobile Robot in
-Presence of Uncertainties".
+The ROS controller calls `compute_smc()` on every control cycle. The paper's
+sliding surfaces, reaching law, equivalent controls and robust gains (Eqs.
+20-28) therefore determine the acceleration commands used in the feedback
+loop. The controller no longer uses the kinematic baseline gains kx, ky and
+k_theta.
 
-The experimental values reported by the paper are used for the sliding-surface
-and reaching-law gains:
+The dynamic acceleration channels are
+`v_dot = alpha_nom*u1` and `omega_dot = beta_nom*u2` (paper Eq. 14).
+The stock Gazebo Classic Burger differential-drive plugin accepts Twist
+velocity setpoints rather than wheel torque. We integrate these acceleration
+channels into bounded velocity setpoints. This is a platform actuator
+adaptation, not direct torque actuation and not an exact reproduction of the
+PatrolBot PI actuator architecture.
 
-| Parameter | Value |
-|---|---:|
-| gamma_1 | 0.75 |
-| gamma_2 | 1.25 |
-| gamma_0 | 0.5 |
-| q_1, q_2 | 0.01 |
-| p_1, p_2 | 0.1 |
+## Burger model estimates
 
-The boundary-layer thickness and Burger dynamic coefficients are configuration
-parameters and must be identified or tuned for this simulation.
+Configured effective parameters:
+- total effective mass: 1.145 kg
+- yaw inertia estimate: 0.0215 kg m^2
+- wheel radius: 0.033 m
+- half wheel separation: 0.080 m
 
-## Error coordinates
+The ROBOTIS Gazebo model reports a base-link mass of 0.825735 kg and base-link
+Izz of 0.019527 kg m^2, plus attached links and wheels. The configured mass
+and inertia are lumped estimates including attached components; they are not
+identified parameters. Verify the exact SDF installed in the lab before final
+reporting. Do not use the PatrolBot values from the paper as Burger values.
 
-For world pose (x, y, theta) and desired pose (x_d, y_d, theta_d), the
-controller rotates the position error into the desired trajectory frame:
+The coefficients are calculated as `alpha_nom=1/(R*m)` and
+`beta_nom=L/(R*Izz)`. The paper's controller gains remain
+gamma1=0.75, gamma2=1.25, gamma0=0.5, q1=q2=0.01 and p1=p2=0.1.
 
-- x_e = cos(theta_d) * (x - x_d) + sin(theta_d) * (y - y_d)
-- y_e = -sin(theta_d) * (x - x_d) + cos(theta_d) * (y - y_d)
-- theta_e = wrap(theta - theta_d)
+## Experiment matrix
 
-The unicycle error rates are:
+1. Nominal SMC: trajectory_1, zero uncertainty bounds, no injected disturbance.
+2. Disturbance rejection: repeat nominal conditions with
+   `enable_disturbance:=true`; a 1 N body wrench for 0.25 s at 10 s is a
+   project extension, not a reproduction of a paper experiment.
+3. Model uncertainty: repeat with `delta_alpha_max:=5.3` and
+   `delta_beta_max:=22.5`, approximately 20% of nominal coefficients.
+4. Repeat nominal tracking on trajectory_2.
 
-- x_e_dot = v*cos(theta-theta_d) + omega_d*y_e - v_d
-- y_e_dot = v*sin(theta-theta_d) - omega_d*x_e
-- theta_e_dot = omega - omega_d
+For each run, retain the CSV and report RMS and peak absolute longitudinal,
+lateral and heading errors; settling time; peak sliding surfaces; and
+disturbance recovery time where applicable. Compare identical initial
+conditions and trajectories.
 
-## Sliding surfaces and reaching law
+## Limitations
 
-- s_1 = x_e_dot + gamma_1*x_e
-- s_2 = theta_e_dot + gamma_2*theta_e + gamma_0*sign(theta_e)*abs(y_e)
-
-The switching function uses a saturation boundary layer instead of a
-discontinuous sign function to reduce chattering. The nominal and uncertainty-
-dependent expressions for equivalent controls and robust gains are implemented
-in smc_turtlebot3/smc_core.py.
-
-The model is considered outside the paper's local validity region when
-abs(theta_e) >= pi/2; the core raises an exception instead of silently applying
-the local controller outside that region.
-
-## Important actuator-interface adaptation
-
-The paper derives dynamic inputs u_1 and u_2 for a torque/force-level robot
-model. TurtleBot3 Burger's Gazebo differential-drive plugin subscribes to
-geometry_msgs/Twist on /cmd_vel: it accepts linear and angular velocity
-setpoints, not the paper's torque inputs.
-
-The implementation therefore exposes the SMC outputs as body linear and
-angular acceleration commands (alpha_nom*u_1 and beta_nom*u_2). A separate ROS
-adapter will integrate these accelerations into velocity setpoints at the
-control sampling period and apply measured Burger velocity limits. This
-interface conversion must be evaluated and documented; it must not be described
-as direct torque actuation or an exact reproduction of the PatrolBot setup.
-
-The paper's PatrolBot mass, wheel radius, wheel spacing and inertia are not
-copied into the Burger configuration. The Burger drive wheel radius and
-separation verified from the installed SDF are 0.033 m and 0.160 m.
-
-## Validation sequence
-
-1. Unit-test coordinate transforms, sliding surfaces and saturation.
-2. Validate the reference generator and ROS odometry interface.
-3. Run the paper's initial-error case: x_e(0)=0.50 m, y_e(0)=0,
-   theta_e(0)=0; report recovery time and error curves.
-4. Apply a physical Gazebo disturbance after tracking has settled.
-5. Repeat with perturbed model coefficients and compare tracking metrics.
+The trajectory geometry and velocity profiles are approximations reconstructed
+from the paper's figures. The stock velocity-command plugin requires the
+acceleration-to-Twist adapter and command limits. Report these as platform
+adaptations. Do not claim exact PatrolBot reproduction or robustness outside
+the tested uncertainty bounds.
