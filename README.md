@@ -45,6 +45,20 @@ ros2 launch smc_turtlebot3 smc_experiment.launch.py trajectory:=trajectory_1 ena
 
 The disturbance is an extension experiment, not one of the paper's original reported tests. Its body link, force and duration can be changed through the disturbance node parameters.
 
+## Live dashboard
+
+Open a second terminal while the experiment runs:
+
+```bash
+cd ~/Sliding-Mode-Control-for-Trajectory-Tracking-of-a-Turtlebot3-in-Presence-of-Uncertainties
+source /opt/ros/humble/setup.bash
+source ~/turtlebot3_ws/install/setup.bash
+source ros2_ws/install/setup.bash
+ros2 run smc_turtlebot3 live_dashboard results
+```
+
+The window displays the reference/robot XY path, tracking errors, sliding surfaces, velocity commands and RMS errors, updating as CSV rows are written.
+
 ## Analyze a run
 
 The controller creates a timestamped CSV in `results/` relative to its working directory. Analyze it with:
