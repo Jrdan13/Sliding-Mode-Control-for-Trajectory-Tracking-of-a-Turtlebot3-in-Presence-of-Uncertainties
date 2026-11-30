@@ -32,7 +32,8 @@ class SMCControllerNode(Node):
             "boundary_layer": 0.05, "max_linear_speed": 0.22,
             "max_angular_speed": 2.0, "max_linear_acceleration": 0.50,
             "max_angular_acceleration": 2.0, "odom_timeout": 0.50,
-            "results_dir": "results",
+            "results_dir": "results", "disturbance_enabled": False,
+            "disturbance_delay": 10.0, "disturbance_duration": 0.25,
         }
         for name, value in defaults.items():
             self.declare_parameter(name, value)
@@ -166,7 +167,14 @@ class SMCControllerNode(Node):
         self.publish_velocity(self.command_v, self.command_w)
 
         self.logger.write(
-            time_s=elapsed, trajectory=self.trajectory_name,
+            time_s=elapsed,
+            disturbance_active=int(
+                bool(self.get_parameter("disturbance_enabled").value)
+                and float(self.get_parameter("disturbance_delay").value) <= elapsed
+                <= float(self.get_parameter("disturbance_delay").value)
+                + float(self.get_parameter("disturbance_duration").value)
+            ),
+            trajectory=self.trajectory_name,
             reference_x=reference.x, reference_y=reference.y,
             reference_theta=reference.theta, actual_x=self.odom.x,
             actual_y=self.odom.y, actual_theta=self.odom.theta,
