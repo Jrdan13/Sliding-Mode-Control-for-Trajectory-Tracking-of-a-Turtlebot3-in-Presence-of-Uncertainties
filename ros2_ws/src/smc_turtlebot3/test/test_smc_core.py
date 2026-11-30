@@ -45,3 +45,12 @@ def test_invalid_uncertainty_bound_is_rejected():
     reference = ReferenceState(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
     with pytest.raises(ValueError):
         compute_smc(state, reference, params)
+
+
+def test_signed_switching_gain_preserves_reaching_action_for_negative_surface():
+    state = RobotState(-0.5, 0.0, 0.0, 0.0, 0.0)
+    reference = ReferenceState(0.0, 0.0, 0.0, 0.2, 0.0, 0.0, 0.0)
+    result = compute_smc(state, reference, SMCParameters())
+    assert result.s_1 < 0.0
+    assert result.k_1 < 0.0
+    assert result.linear_acceleration_command < 0.0
