@@ -78,6 +78,8 @@ class SMCControllerNode(Node):
         self.state = None
         self.last_odom_wall = None
         self.origin = None
+        self.initial_pose = None
+        self.phase = "idle"
         self.start_time = None
         self.last_control_time = None
         self.started = False
@@ -102,18 +104,17 @@ class SMCControllerNode(Node):
             msg.twist.twist.linear.x, msg.twist.twist.angular.z,
         )
         self.last_odom_wall = time.monotonic()
-        if self.origin is None:
-            offset = float(self.get_parameter("initial_x_error").value)
-            self.origin = (
-                self.state.x - offset * math.cos(yaw),
-                self.state.y - offset * math.sin(yaw), yaw,
-            )
+        if self.initial_pose is None:
+            self.initial_pose = (self.state.x, self.state.y, yaw)
             self.command_v = 0.0
             self.command_w = 0.0
-            self.get_logger().info(f"Initial pose acquired. Trajectory start offset: {offset:.3f} m; robot is aligned with the path start when offset is zero.")
+            self.get_logger().info(
+                f"Initial robot pose acquired: x={self.state.x:.3f}, "
+                f"y={self.state.y:.3f}, yaw={yaw:.3f} rad."
+            )
 
     def start_experiment(self, request, response):
-        if self.state is None or self.origin is None:
+        if self.state is None or self.initial_pose is None:
             response.success = False
             response.message = "Waiting for odometry; Gazebo pose is not available."
             return response
@@ -121,12 +122,23 @@ class SMCControllerNode(Node):
             response.success = False
             response.message = "Experiment is already running."
             return response
-        self.start_time = self.get_clock().now()
-        self.last_control_time = self.start_time
+
+        # Place the trajectory independently of the robot's current position.
+        # Its first point is 0.50 m ahead of the initial robot pose by default.
+        offset = float(self.get_parameter("initial_x_error").value)
+        if offset <= 0.05:
+            response.success = False
+            response.message = "The acquisition offset must be greater than 0.05 m."
+            return response
+        x, y, yaw = self.initial_pose
+        self.origin = (x + offset * math.cos(yaw), y + offset * math.sin(yaw), yaw)
+        self.start_time = None
+        self.last_control_time = self.get_clock().now()
         self.started = True
         self.finished = False
-        self.command_v = self.state.linear_velocity
-        self.command_w = self.state.angular_velocity
+        self.phase = "acquiring"
+        self.command_v = 0.0
+        self.command_w = 0.0
         self.logger = ExperimentLogger(self.trajectory_name, str(self.get_parameter("results_dir").value))
         self.actual_path = Path()
         self.actual_path.header.frame_id = "odom"
@@ -144,13 +156,14 @@ class SMCControllerNode(Node):
             reference_path.poses.append(pose)
         self.reference_path_publisher.publish(reference_path)
         response.success = True
-        response.message = f"Started {self.trajectory_name}. CSV: {self.logger.path}"
+        response.message = f"Acquiring trajectory start point {offset:.2f} m ahead, then tracking {self.trajectory_name}. CSV: {self.logger.path}"
         self.get_logger().info(response.message)
         return response
 
     def stop_experiment(self, request, response):
         self.started = False
         self.finished = True
+        self.phase = "idle"
         self.command_v = 0.0
         self.command_w = 0.0
         self.publish_velocity(0.0, 0.0)
@@ -187,7 +200,7 @@ class SMCControllerNode(Node):
         )
 
     def control_callback(self):
-        if self.state is None or self.origin is None:
+        if self.state is None:
             self.publish_velocity(0.0, 0.0)
             return
         if not self.started or self.finished:
@@ -199,16 +212,54 @@ class SMCControllerNode(Node):
             return
 
         now = self.get_clock().now()
-        elapsed = (now - self.start_time).nanoseconds * 1e-9
         dt = (now - self.last_control_time).nanoseconds * 1e-9
         if dt <= 0.0:
             return
-        dt = min(dt, 0.2)
+        dt = min(dt, 0.1)
         self.last_control_time = now
+
+        if self.phase == "acquiring":
+            dx = self.origin[0] - self.state.x
+            dy = self.origin[1] - self.state.y
+            distance = math.hypot(dx, dy)
+            target_heading = math.atan2(dy, dx)
+            heading_error = wrap_angle(target_heading - self.state.theta)
+
+            # Drive gently to the separate path entry point. Turn first when
+            # the target is not in front; reduce forward speed while misaligned.
+            if distance <= 0.045 and abs(heading_error) <= 0.10:
+                self.phase = "tracking"
+                self.start_time = now
+                self.last_control_time = now
+                self.command_v = 0.0
+                self.command_w = 0.0
+                self.get_logger().info(
+                    "Trajectory entry point reached. Starting SMC tracking now."
+                )
+                return
+
+            max_v = min(0.12, float(self.get_parameter("max_linear_speed").value))
+            max_w = min(0.8, float(self.get_parameter("max_angular_speed").value))
+            self.command_w = self.clamp(1.8 * heading_error, max_w)
+            alignment = max(0.0, math.cos(heading_error))
+            self.command_v = min(max_v, 0.45 * distance) * alignment
+            if abs(heading_error) > 0.45:
+                self.command_v = 0.0
+            self.publish_velocity(self.command_v, self.command_w)
+
+            if int((now.nanoseconds * 1e-9) * 2) % 2 == 0:
+                self.get_logger().info(
+                    f"Acquiring path start | distance={distance:.3f} m "
+                    f"heading_error={heading_error:+.3f} rad"
+                )
+            return
+
+        elapsed = (now - self.start_time).nanoseconds * 1e-9
         if elapsed >= self.generator.duration:
             self.publish_velocity(0.0, 0.0)
             self.started = False
             self.finished = True
+            self.phase = "idle"
             if self.logger is not None:
                 self.logger.close()
                 self.logger = None
@@ -242,6 +293,7 @@ class SMCControllerNode(Node):
         except ValueError as exc:
             self.started = False
             self.finished = True
+            self.phase = "idle"
             self.command_v = 0.0
             self.command_w = 0.0
             self.publish_velocity(0.0, 0.0)
