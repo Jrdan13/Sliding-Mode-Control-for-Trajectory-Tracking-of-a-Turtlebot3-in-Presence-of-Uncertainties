@@ -26,6 +26,7 @@ setup(
             "smc_controller = smc_turtlebot3.smc_controller_node:main",
             "smc_disturbance = smc_turtlebot3.disturbance_node:main",
             "live_dashboard = smc_turtlebot3.live_dashboard:main",
+            "live_robot_viewer = smc_turtlebot3.live_robot_viewer:main",
         ],
     },
 )
