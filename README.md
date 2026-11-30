@@ -27,22 +27,22 @@ colcon test-result --verbose
 Nominal SMC:
 
 ```bash
-ros2 launch smc_turtlebot3 smc_experiment.launch.py trajectory:=trajectory_1
+ros2 launch smc_turtlebot3 smc_experiment.launch.py trajectory:=figure_eight
 ```
 
 Disturbance rejection (1 N for 0.25 s at 10 s; project extension):
 
 ```bash
-ros2 launch smc_turtlebot3 smc_experiment.launch.py trajectory:=trajectory_1 enable_disturbance:=true
+ros2 launch smc_turtlebot3 smc_experiment.launch.py trajectory:=figure_eight enable_disturbance:=true
 ```
 
 Uncertainty test: the nominal coefficients are printed when the controller starts. For the configured model they are approximately alpha=26.5 and beta=112.8. A 20% uncertainty-bound run is:
 
 ```bash
-ros2 launch smc_turtlebot3 smc_experiment.launch.py trajectory:=trajectory_1 delta_alpha_max:=5.3 delta_beta_max:=22.5
+ros2 launch smc_turtlebot3 smc_experiment.launch.py trajectory:=figure_eight delta_alpha_max:=5.3 delta_beta_max:=22.5
 ```
 
-Repeat nominal tracking with `trajectory:=trajectory_2` after trajectory 1 has been recorded.
+Repeat nominal tracking with `trajectory:=circle` after trajectory 1 has been recorded.
 
 ## Live dashboard
 
@@ -70,3 +70,23 @@ python3 ros2_ws/src/smc_turtlebot3/analysis/analyze_results.py results/<experime
 - No tracking or robustness result should be claimed until the corresponding Gazebo run and CSV analysis are complete.
 
 See `docs/PAPER_REFERENCE.md`, `docs/SMC_IMPLEMENTATION_NOTES.md` and `docs/SCIENTIFIC_METHOD.md`.
+
+
+## Updated trajectory experiments
+
+The controller now supports two explicit reference paths:
+- `figure_eight`: reconstructed from Trajectory I in Fig. 5 of the paper.
+- `circle`: additional circular experiment for the TurtleBot3 Burger.
+
+After pulling and rebuilding, run one experiment at a time:
+
+```bash
+ros2 launch smc_turtlebot3 smc_experiment.launch.py trajectory:=figure_eight
+```
+
+```bash
+ros2 launch smc_turtlebot3 smc_experiment.launch.py trajectory:=circle
+```
+
+The SMC switching correction has also been fixed so its direction changes with
+the sign of each sliding surface, as required by the reaching law in Eq. (23).
