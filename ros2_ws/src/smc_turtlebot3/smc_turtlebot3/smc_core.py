@@ -1,8 +1,8 @@
 """Robust sliding-mode trajectory-tracking core.
 
-Equations follow Solea, Filipescu and Nunes, "Sliding-Mode Control for
-Trajectory-Tracking of a Wheeled Mobile Robot in Presence of Uncertainties".
-This module is ROS-independent and uses SI units.
+Based on Solea, Filipescu and Nunes, Eqs. (20)-(28).
+The signed switching correction from Eq. (28) is subtracted directly
+from the equivalent input so that the reaching direction reverses with s.
 """
 from dataclasses import dataclass
 import math
@@ -26,7 +26,6 @@ class SMCParameters:
     p_1: float = 0.1
     p_2: float = 0.1
     boundary_layer: float = 0.05
-    # Robot-specific values must be identified/configured, not copied from PatrolBot.
     alpha_nom: float = 1.0
     beta_nom: float = 1.0
     delta_alpha_max: float = 0.0
@@ -95,7 +94,7 @@ class SMCOutput:
 
 def compute_smc(state: RobotState, reference: ReferenceState,
                 params: SMCParameters) -> SMCOutput:
-    """Evaluate the paper's two-channel robust SMC law for one control step."""
+    """Evaluate the paper-based robust SMC law for one control step."""
     params.validate()
     values = (
         state.x, state.y, state.theta, state.linear_velocity,
@@ -158,6 +157,8 @@ def compute_smc(state: RobotState, reference: ReferenceState,
     alpha_upper = params.alpha_nom + params.delta_alpha_max
     beta_upper = params.beta_nom + params.delta_beta_max
 
+    # Eq. (28): k_i is already a signed correction because its numerator
+    # contains q_i*s_i + p_i*sat(s_i/phi). Do not multiply k_i by sat again.
     k_1 = (
         params.q_1 * s_1 + params.p_1 * sat_1
         - d_1 * params.delta_alpha_max / params.alpha_nom
@@ -166,16 +167,16 @@ def compute_smc(state: RobotState, reference: ReferenceState,
         params.q_2 * s_2 + params.p_2 * sat_2
         - d_2 * params.delta_beta_max / params.beta_nom
     ) / beta_upper
-    # The paper's gain expressions are signed. Since sat(s/phi) has the
-    # sign of s, k_i * sat(s_i/phi) remains a reaching term on both sides.
 
     u_eq_1 = -d_1 / (params.alpha_nom * cos_theta_e)
     u_eq_2 = -d_2 / params.beta_nom
-    u_1 = u_eq_1 - k_1 * sat_1
-    u_2 = u_eq_2 - k_2 * sat_2
 
-    # Convert the dynamic inputs into body acceleration commands. The ROS
-    # adapter will integrate these into velocity setpoints for Gazebo /cmd_vel.
+    # Correct reaching direction: u = u_eq - signed_k.
+    # This realizes the sign reversal required by Eq. (23) on both sides
+    # of each sliding surface, with the boundary layer from Eq. (25).
+    u_1 = u_eq_1 - k_1
+    u_2 = u_eq_2 - k_2
+
     return SMCOutput(
         x_error=x_e, y_error=y_e, theta_error=theta_e,
         x_error_rate=x_error_rate, y_error_rate=y_error_rate,
