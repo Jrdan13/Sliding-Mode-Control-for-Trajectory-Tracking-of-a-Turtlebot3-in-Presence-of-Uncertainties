@@ -2,78 +2,71 @@
 
 ROS 2 Humble / Gazebo Classic implementation of the sliding-mode trajectory-tracking method proposed by Solea, Filipescu and Nunes, adapted to a TurtleBot3 Burger.
 
-## Implemented components
+## Active implementation
 
-- Paper SMC core: body-frame tracking errors, sliding surfaces, equivalent control, robust signed gains and saturation boundary layer.
-- Two reference paths reconstructed from Fig. 5: `trajectory_1` (two lobes) and `trajectory_2` (rounded closed loop).
-- Piecewise-linear approximations of the velocity profiles plotted in Fig. 6.
-- ROS 2 node subscribing to `/odom` and publishing bounded velocity setpoints to `/cmd_vel`.
-- Initial longitudinal offset of 0.50 m, corresponding to the initial condition used in Fig. 8.
-- CSV logging of reference/actual pose, tracking errors, sliding variables, controller terms and commands.
-- Optional timed Gazebo body-wrench disturbance (project extension).
-- CSV metrics utility.
+The ROS controller now calls the paper-based `compute_smc()` law on every control cycle. The SMC acceleration channels are integrated into bounded velocity setpoints because the stock Gazebo Classic Burger differential-drive plugin accepts `geometry_msgs/Twist`, not motor torque. This is an actuator-interface adaptation; it is not direct wheel-torque actuation or an exact reproduction of the PatrolBot PI architecture.
+
+The configured Burger model uses R=0.033 m, L=0.080 m, effective mass 1.145 kg and estimated yaw inertia 0.0215 kg m^2. The mass/inertia estimates must be checked against the exact SDF installed in the lab before final reporting.
 
 ## Build
 
 ```bash
-cd ~/Sliding-Mode-Control-for-Trajectory-Tracking-of-a-Turtlebot3-in-Presence-of-Uncertainties/ros2_ws
+cd ~/Sliding-Mode-Control-for-Trajectory-Tracking-of-a-Turtlebot3-in-Presence-of-Uncertainties
+git pull origin main
+cd ros2_ws
 source /opt/ros/humble/setup.bash
 source ~/turtlebot3_ws/install/setup.bash
 colcon build --packages-select smc_turtlebot3 --symlink-install
 source install/setup.bash
+colcon test --packages-select smc_turtlebot3
+colcon test-result --verbose
 ```
 
-## Run in an empty Gazebo world
+## Experiment matrix
 
-Nominal trajectory I:
+Nominal SMC:
 
 ```bash
 ros2 launch smc_turtlebot3 smc_experiment.launch.py trajectory:=trajectory_1
 ```
 
-Trajectory II:
-
-```bash
-ros2 launch smc_turtlebot3 smc_experiment.launch.py trajectory:=trajectory_2
-```
-
-Optional physical disturbance (default trigger at 10 s, 1 N for 0.25 s):
+Disturbance rejection (1 N for 0.25 s at 10 s; project extension):
 
 ```bash
 ros2 launch smc_turtlebot3 smc_experiment.launch.py trajectory:=trajectory_1 enable_disturbance:=true
 ```
 
-The disturbance is an extension experiment, not one of the paper's original reported tests. Its body link, force and duration can be changed through the disturbance node parameters.
+Uncertainty test: the nominal coefficients are printed when the controller starts. For the configured model they are approximately alpha=26.5 and beta=112.6. A 20% uncertainty-bound run is:
+
+```bash
+ros2 launch smc_turtlebot3 smc_experiment.launch.py trajectory:=trajectory_1 delta_alpha_max:=5.3 delta_beta_max:=22.5
+```
+
+Repeat the nominal run with `trajectory:=trajectory_2` after trajectory 1 has been recorded.
 
 ## Live dashboard
 
-Open a second terminal while the experiment runs:
+In a second terminal:
 
 ```bash
-cd ~/Sliding-Mode-Control-for-Trajectory-Tracking-of-a-Turtlebot3-in-Presence-of-Uncertainties
-source /opt/ros/humble/setup.bash
-source ~/turtlebot3_ws/install/setup.bash
-source ros2_ws/install/setup.bash
 ros2 run smc_turtlebot3 live_dashboard results
 ```
 
-The window displays the reference/robot XY path, tracking errors, sliding surfaces, velocity commands and RMS errors, updating as CSV rows are written.
+CSV rows are flushed immediately so the live dashboard can read samples during the run.
 
-## Analyze a run
-
-The controller creates a timestamped CSV in `results/` relative to its working directory. Analyze it with:
+## Analyze results
 
 ```bash
 python3 ros2_ws/src/smc_turtlebot3/analysis/analyze_results.py results/<experiment-file>.csv
 ```
 
-## Scientific notes and limitations
+## Scientific limitations
 
-- The article publishes trajectory plots, not numerical waypoint arrays or exact velocity samples. The geometry and speed profiles are therefore documented approximations reconstructed from Figs. 5 and 6.
-- The paper's parameters `gamma1=0.75`, `gamma2=1.25`, `gamma0=0.5`, `q1=q2=0.01`, `p1=p2=0.1` are retained.
-- The paper's physical PatrolBot parameters are not reused as Burger parameters.
-- The paper uses torque combinations and a motor PI layer. Gazebo's Burger plugin accepts body velocity setpoints. The ROS adapter integrates the controller's acceleration-channel outputs into bounded `/cmd_vel` setpoints. This is a platform adaptation, not an identical reproduction of the PatrolBot actuator architecture.
-- The normalized nominal acceleration coefficients are configurable and are not claimed to be identified Burger mass/inertia parameters.
-- No simulation result is claimed until the experiment is run and its CSV data analyzed.
+- The path geometry and velocity profiles are approximations reconstructed from the article's figures; the paper does not provide waypoint arrays.
+- Paper controller parameters are retained: gamma1=0.75, gamma2=1.25, gamma0=0.5, q1=q2=0.01, p1=p2=0.1.
+- The PatrolBot mass, wheel radius, wheel spacing and inertia are not reused.
+- The SMC law is active in the feedback loop. The acceleration-to-Twist integrator and saturation limits are TurtleBot3/Gazebo interface adaptations.
+- The disturbance test is a project extension, not a reproduction of a disturbance experiment in the paper.
+- No tracking or robustness result should be claimed until the corresponding Gazebo run and CSV analysis are complete.
 
-See `docs/PAPER_REFERENCE.md`, `docs/PAPER_TRAJECTORIES.md` and `docs/SMC_IMPLEMENTATION_NOTES.md`.
+See `docs/PAPER_REFERENCE.md`, `docs/SMC_IMPLEMENTATION_NOTES.md` and `docs/ACTIVE_SMC_EXPERIMENTS.md`.
