@@ -116,7 +116,7 @@ class PaperTrajectoryGenerator:
 
     def speed(self, t):
         if self.trajectory == "figure_eight":
-            knots = [(0, 0), (2, 0.16), (4, 0.20), (48, 0.20), (52, 0)]
+            knots = [(0, 0), (2, 0.16), (4, 0.20), (60, 0.20), (64, 0)]
         elif self.trajectory == "circle":
             knots = [(0, 0), (2, 0.16), (4, 0.18), (35, 0.18), (37, 0)]
         else:
@@ -128,7 +128,7 @@ class PaperTrajectoryGenerator:
     @property
     def duration(self):
         if self.trajectory == "figure_eight":
-            return 52.0
+            return 64.0
         if self.trajectory == "circle":
             return 37.0
         return 28.0
