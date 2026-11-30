@@ -40,7 +40,7 @@ def generate_launch_description():
         condition=IfCondition(enable_disturbance),
     )
     return LaunchDescription([
-        DeclareLaunchArgument("trajectory", default_value="trajectory_1"),
+        DeclareLaunchArgument("trajectory", default_value="figure_eight"),
         DeclareLaunchArgument("initial_x_error", default_value="0.50"),
         DeclareLaunchArgument("enable_disturbance", default_value="false"),
         DeclareLaunchArgument("delta_alpha_max", default_value="0.0"),
