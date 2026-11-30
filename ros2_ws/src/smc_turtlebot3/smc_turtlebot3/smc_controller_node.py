@@ -32,7 +32,7 @@ class SMCControllerNode(Node):
         defaults = {
             "odom_topic": "/odom", "cmd_vel_topic": "/cmd_vel",
             "trajectory": "figure_eight", "initial_x_error": 0.50,
-            "control_rate": 10.0,
+            "control_rate": 30.0,
             "robot_mass": 1.145, "yaw_inertia": 0.0215,
             "wheel_radius": 0.033, "half_wheel_separation": 0.080,
             "delta_alpha_max": 0.0, "delta_beta_max": 0.0,
@@ -125,8 +125,8 @@ class SMCControllerNode(Node):
         self.last_control_time = self.start_time
         self.started = True
         self.finished = False
-        self.command_v = 0.0
-        self.command_w = 0.0
+        self.command_v = self.state.linear_velocity
+        self.command_w = self.state.angular_velocity
         self.logger = ExperimentLogger(self.trajectory_name, str(self.get_parameter("results_dir").value))
         self.actual_path = Path()
         self.actual_path.header.frame_id = "odom"
@@ -151,6 +151,8 @@ class SMCControllerNode(Node):
     def stop_experiment(self, request, response):
         self.started = False
         self.finished = True
+        self.command_v = 0.0
+        self.command_w = 0.0
         self.publish_velocity(0.0, 0.0)
         if self.logger is not None:
             self.logger.close()
@@ -238,13 +240,22 @@ class SMCControllerNode(Node):
         try:
             smc = compute_smc(self.state, reference, self.params)
         except ValueError as exc:
+            self.started = False
+            self.finished = True
+            self.command_v = 0.0
+            self.command_w = 0.0
             self.publish_velocity(0.0, 0.0)
-            self.get_logger().error(f"SMC validity/safety stop: {exc}")
+            if self.logger is not None:
+                self.logger.close()
+                self.logger = None
+            self.get_logger().error(f"Experiment aborted by SMC validity limit: {exc}")
             return
 
-        # One-step acceleration-to-velocity adapter for the stock Gazebo
-        # diff-drive plugin. Re-anchor each setpoint to measured odometry
-        # instead of accumulating an open-loop velocity integrator.
+        # Acceleration-to-velocity adapter for the stock Gazebo diff-drive
+        # plugin. The SMC law produces body accelerations, while /cmd_vel
+        # accepts velocity setpoints, so integrate the acceleration into
+        # persistent velocity references. Measured odometry remains the
+        # feedback state used by the SMC law.
         a_v = self.clamp(
             smc.linear_acceleration_command,
             float(self.get_parameter("max_linear_acceleration").value),
@@ -254,11 +265,11 @@ class SMCControllerNode(Node):
             float(self.get_parameter("max_angular_acceleration").value),
         )
         self.command_v = self.clamp(
-            self.state.linear_velocity + a_v * dt,
+            self.command_v + a_v * dt,
             float(self.get_parameter("max_linear_speed").value),
         )
         self.command_w = self.clamp(
-            self.state.angular_velocity + a_w * dt,
+            self.command_w + a_w * dt,
             float(self.get_parameter("max_angular_speed").value),
         )
         self.publish_velocity(self.command_v, self.command_w)
