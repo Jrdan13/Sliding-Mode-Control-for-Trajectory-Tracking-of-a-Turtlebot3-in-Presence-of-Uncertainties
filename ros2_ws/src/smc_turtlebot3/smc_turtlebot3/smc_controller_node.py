@@ -9,7 +9,8 @@ import math
 import time
 
 import rclpy
-from geometry_msgs.msg import PoseStamped, Twist
+from geometry_msgs.msg import Point, PoseStamped, Twist, Wrench
+from gazebo_msgs.srv import ApplyLinkWrench, LinkRequest
 from std_srvs.srv import Trigger
 from nav_msgs.msg import Odometry, Path
 from rclpy.node import Node
@@ -41,7 +42,10 @@ class SMCControllerNode(Node):
             "max_linear_acceleration": 0.60, "max_angular_acceleration": 3.0,
             "odom_timeout": 0.50, "results_dir": "results",
             "disturbance_start": 10.0, "disturbance_duration": 1.5,
-            "disturbance_linear_velocity": 0.0, "disturbance_angular_velocity": 0.9,
+            "disturbance_model_name": "turtlebot3_burger",
+            "disturbance_link_name": "base_link",
+            "disturbance_force_x": 0.0, "disturbance_force_y": 0.20,
+            "disturbance_force_z": 0.0,
             "recovery_tolerance": 0.05, "recovery_heading_tolerance": 0.10,
             "recovery_timeout": 15.0,
         }
@@ -93,6 +97,14 @@ class SMCControllerNode(Node):
         self.last_log_second = -1
         self.start_service = self.create_service(Trigger, "/smc/start", self.start_experiment)
         self.stop_service = self.create_service(Trigger, "/smc/stop", self.stop_experiment)
+        self.apply_wrench_client = self.create_client(ApplyLinkWrench, "/apply_link_wrench")
+        self.clear_wrenches_client = self.create_client(LinkRequest, "/clear_link_wrenches")
+        self.disturbance_triggered = False
+        self.disturbance_pending = False
+        self.disturbance_applied = False
+        self.disturbance_clear_requested = False
+        self.disturbance_service_success = False
+        self.disturbance_start_elapsed = None
         rate = float(self.get_parameter("control_rate").value)
         if rate <= 0.0:
             raise ValueError("control_rate must be positive")
@@ -140,6 +152,12 @@ class SMCControllerNode(Node):
         self.started = True
         self.finished = False
         self.phase = "acquiring"
+        self.disturbance_triggered = False
+        self.disturbance_pending = False
+        self.disturbance_applied = False
+        self.disturbance_clear_requested = False
+        self.disturbance_service_success = False
+        self.disturbance_start_elapsed = None
         self.command_v = 0.0
         self.command_w = 0.0
         self.logger = ExperimentLogger(self.trajectory_name, str(self.get_parameter("results_dir").value))
@@ -164,6 +182,7 @@ class SMCControllerNode(Node):
         return response
 
     def stop_experiment(self, request, response):
+        self.clear_physical_disturbance()
         self.started = False
         self.finished = True
         self.phase = "idle"
@@ -177,6 +196,81 @@ class SMCControllerNode(Node):
         response.message = "Experiment stopped; zero velocity commanded."
         self.get_logger().info(response.message)
         return response
+
+    def trigger_physical_disturbance(self, elapsed):
+        if self.disturbance_triggered:
+            return
+        self.disturbance_triggered = True
+        if not self.apply_wrench_client.service_is_ready():
+            self.get_logger().error(
+                "Gazebo /apply_link_wrench is not available; physical disturbance was not applied."
+            )
+            return
+
+        model_name = str(self.get_parameter("disturbance_model_name").value)
+        link_name = str(self.get_parameter("disturbance_link_name").value)
+        request = ApplyLinkWrench.Request()
+        request.link_name = f"{model_name}::{link_name}"
+        request.reference_frame = request.link_name
+        request.reference_point = Point()
+        request.wrench = Wrench()
+        request.wrench.force.x = float(self.get_parameter("disturbance_force_x").value)
+        request.wrench.force.y = float(self.get_parameter("disturbance_force_y").value)
+        request.wrench.force.z = float(self.get_parameter("disturbance_force_z").value)
+        request.start_time.sec = 0
+        request.start_time.nanosec = 0
+        duration = float(self.get_parameter("disturbance_duration").value)
+        request.duration.sec = int(duration)
+        request.duration.nanosec = int((duration - int(duration)) * 1e9)
+        self.disturbance_pending = True
+        self.get_logger().info(
+            f"Applying Gazebo body-frame wrench to {request.link_name}: "
+            f"Fx={request.wrench.force.x:.3f} N, Fy={request.wrench.force.y:.3f} N, "
+            f"Fz={request.wrench.force.z:.3f} N for {duration:.2f} s."
+        )
+        future = self.apply_wrench_client.call_async(request)
+        future.add_done_callback(self.on_wrench_applied)
+
+    def on_wrench_applied(self, future):
+        self.disturbance_pending = False
+        try:
+            result = future.result()
+            self.disturbance_service_success = bool(result.success)
+            self.disturbance_applied = bool(result.success)
+            if result.success:
+                if self.start_time is not None:
+                    self.disturbance_start_elapsed = (
+                        self.get_clock().now() - self.start_time
+                    ).nanoseconds * 1e-9
+                self.get_logger().info(
+                    f"Gazebo accepted physical disturbance: {result.status_message}"
+                )
+            else:
+                self.get_logger().error(
+                    f"Gazebo rejected physical disturbance: {result.status_message}"
+                )
+        except Exception as exc:
+            self.disturbance_service_success = False
+            self.disturbance_applied = False
+            self.get_logger().error(f"Gazebo wrench service call failed: {exc}")
+
+    def clear_physical_disturbance(self):
+        if not self.disturbance_applied or self.disturbance_clear_requested:
+            return
+        if not self.clear_wrenches_client.service_is_ready():
+            self.get_logger().warning(
+                "Gazebo /clear_link_wrenches is unavailable; the finite-duration wrench will expire automatically."
+            )
+            self.disturbance_clear_requested = True
+            return
+        model_name = str(self.get_parameter("disturbance_model_name").value)
+        link_name = str(self.get_parameter("disturbance_link_name").value)
+        request = LinkRequest.Request()
+        request.link_name = f"{model_name}::{link_name}"
+        self.clear_wrenches_client.call_async(request)
+        self.disturbance_clear_requested = True
+        self.disturbance_applied = False
+        self.get_logger().info(f"Cleared Gazebo link wrenches on {request.link_name}.")
 
     @staticmethod
     def clamp(value, limit):
@@ -330,23 +424,33 @@ class SMCControllerNode(Node):
             float(self.get_parameter("max_angular_speed").value),
         )
         disturbance_start = float(self.get_parameter("disturbance_start").value)
-        disturbance_end = disturbance_start + float(self.get_parameter("disturbance_duration").value)
-        disturbance_active = int(disturbance_start <= elapsed < disturbance_end)
-        disturbance_v = float(self.get_parameter("disturbance_linear_velocity").value) if disturbance_active else 0.0
-        disturbance_w = float(self.get_parameter("disturbance_angular_velocity").value) if disturbance_active else 0.0
-        applied_v = self.clamp(
-            self.command_v + disturbance_v,
-            float(self.get_parameter("max_linear_speed").value),
-        )
-        applied_w = self.clamp(
-            self.command_w + disturbance_w,
-            float(self.get_parameter("max_angular_speed").value),
-        )
+        disturbance_duration = float(self.get_parameter("disturbance_duration").value)
+        if elapsed >= disturbance_start and not self.disturbance_triggered:
+            self.trigger_physical_disturbance(elapsed)
+        if (self.disturbance_applied and self.disturbance_start_elapsed is not None
+                and elapsed >= self.disturbance_start_elapsed + disturbance_duration):
+            self.clear_physical_disturbance()
+
+        # The controller output remains untouched: the perturbation acts on
+        # the simulated robot body through Gazebo's ApplyLinkWrench service.
+        applied_v = self.command_v
+        applied_w = self.command_w
         self.publish_velocity(applied_v, applied_w)
+        disturbance_active = int(
+            self.disturbance_applied and self.disturbance_start_elapsed is not None
+            and self.disturbance_start_elapsed <= elapsed
+            < self.disturbance_start_elapsed + disturbance_duration
+        )
+        disturbance_force_x = float(self.get_parameter("disturbance_force_x").value) if disturbance_active else 0.0
+        disturbance_force_y = float(self.get_parameter("disturbance_force_y").value) if disturbance_active else 0.0
+        disturbance_force_z = float(self.get_parameter("disturbance_force_z").value) if disturbance_active else 0.0
 
         self.logger.write(
             time_s=elapsed, disturbance_active=disturbance_active,
-            disturbance_linear=disturbance_v, disturbance_angular=disturbance_w,
+            disturbance_force_x=disturbance_force_x,
+            disturbance_force_y=disturbance_force_y,
+            disturbance_force_z=disturbance_force_z,
+            disturbance_service_success=int(self.disturbance_service_success),
             nominal_command_v=self.command_v, nominal_command_omega=self.command_w,
             trajectory=self.trajectory_name,
             reference_x=reference.x, reference_y=reference.y, reference_theta=reference.theta,
@@ -392,6 +496,7 @@ class SMCControllerNode(Node):
         # The experiment ends after the final reference point is reached.
 
     def destroy_node(self):
+        self.clear_physical_disturbance()
         self.publish_velocity(0.0, 0.0)
         if self.logger is not None:
             self.logger.close()
