@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Live dashboard for the experiment CSV: path, tracking errors, and commands."""
+"""Real-time dashboard for TurtleBot3 SMC experiments."""
 import csv
 import glob
 import os
@@ -25,69 +25,96 @@ def load_rows(path):
         return []
 
 
+def as_float(rows, key):
+    values = []
+    for row in rows:
+        try:
+            values.append(float(row[key]))
+        except (ValueError, KeyError, TypeError):
+            values.append(float("nan"))
+    return values
+
+
 def main():
     folder = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("results")
     plt.ion()
-    fig = plt.figure(figsize=(13, 8))
-    fig.suptitle("TurtleBot3 SMC — Live Experiment Monitor", fontsize=15)
-    ax_path = fig.add_subplot(2, 2, 1)
-    ax_err = fig.add_subplot(2, 2, 2)
-    ax_s = fig.add_subplot(2, 2, 3)
-    ax_cmd = fig.add_subplot(2, 2, 4)
+    fig, axes = plt.subplots(2, 2, figsize=(13, 8))
+    ax_path, ax_err, ax_s, ax_cmd = axes.flat
+    fig.suptitle("TurtleBot3 SMC — LIVE experiment monitor", fontsize=15)
     fig.tight_layout(rect=(0, 0, 1, 0.95))
 
-    def update(_):
+    # Create artists once. Only their data changes, so the plots visibly grow
+    # in real time instead of being cleared/re-rendered from scratch.
+    ref_line, = ax_path.plot([], [], "--", label="Reference", linewidth=1.5)
+    robot_line, = ax_path.plot([], [], label="Robot", linewidth=1.8)
+    start_mark, = ax_path.plot([], [], "o", label="Start")
+    current_mark, = ax_path.plot([], [], "x", markersize=9, label="Current")
+    ax_path.set_title("XY trajectory"); ax_path.set_xlabel("x (m)"); ax_path.set_ylabel("y (m)")
+    ax_path.grid(True); ax_path.legend(loc="best"); ax_path.set_aspect("equal", adjustable="datalim")
+
+    err_lines = [ax_err.plot([], [], label=n)[0] for n in ("ex (m)", "ey (m)", "eθ (rad)")]
+    ax_err.set_title("Tracking errors"); ax_err.set_xlabel("Simulation time (s)")
+    ax_err.grid(True); ax_err.legend(loc="best")
+    s_lines = [ax_s.plot([], [], label=n)[0] for n in ("s1", "s2")]
+    ax_s.axhline(0, linewidth=0.7); ax_s.set_title("Sliding surfaces")
+    ax_s.set_xlabel("Simulation time (s)"); ax_s.grid(True); ax_s.legend(loc="best")
+    cmd_lines = [ax_cmd.plot([], [], label=n)[0] for n in ("v command (m/s)", "ω command (rad/s)")]
+    ax_cmd.set_title("Velocity commands"); ax_cmd.set_xlabel("Simulation time (s)")
+    ax_cmd.grid(True); ax_cmd.legend(loc="best")
+
+    last_file = None
+
+    def update(_frame):
+        nonlocal last_file
         path = newest_csv(folder)
         rows = load_rows(path)
         if not rows:
-            fig.suptitle(f"Live SMC Monitor — waiting for CSV in {folder}")
+            fig.suptitle(f"LIVE monitor — waiting for experiment CSV in {folder}")
             return
-        t = [float(r["time_s"]) for r in rows]
-        rx, ry = [float(r["reference_x"]) for r in rows], [float(r["reference_y"]) for r in rows]
-        x, y = [float(r["actual_x"]) for r in rows], [float(r["actual_y"]) for r in rows]
-        ex, ey = [float(r["x_error"]) for r in rows], [float(r["y_error"]) for r in rows]
-        et = [float(r["theta_error"]) for r in rows]
-        s1, s2 = [float(r["s1"]) for r in rows], [float(r["s2"]) for r in rows]
-        v, w = [float(r["command_v"]) for r in rows], [float(r["command_omega"]) for r in rows]
+        if path != last_file:
+            last_file = path
+            for line in [robot_line, *err_lines, *s_lines, *cmd_lines]:
+                line.set_data([], [])
+            start_mark.set_data([], [])
+            current_mark.set_data([], [])
 
-        for ax in (ax_path, ax_err, ax_s, ax_cmd):
-            ax.clear()
-        ax_path.plot(rx, ry, "--", label="Reference", linewidth=1.5)
-        ax_path.plot(x, y, label="Robot", linewidth=1.7)
-        ax_path.scatter(x[0], y[0], marker="o", label="Start")
-        ax_path.scatter(x[-1], y[-1], marker="x", label="Current")
-        ax_path.set_title("XY trajectory")
-        ax_path.set_xlabel("x (m)"); ax_path.set_ylabel("y (m)")
-        ax_path.axis("equal"); ax_path.grid(True); ax_path.legend(loc="best")
+        t = as_float(rows, "time_s")
+        rx, ry = as_float(rows, "reference_x"), as_float(rows, "reference_y")
+        x, y = as_float(rows, "actual_x"), as_float(rows, "actual_y")
+        ex, ey, et = as_float(rows, "x_error"), as_float(rows, "y_error"), as_float(rows, "theta_error")
+        s1, s2 = as_float(rows, "s1"), as_float(rows, "s2")
+        v, w = as_float(rows, "command_v"), as_float(rows, "command_omega")
 
-        ax_err.plot(t, ex, label="ex (m)")
-        ax_err.plot(t, ey, label="ey (m)")
-        ax_err.plot(t, et, label="eθ (rad)")
-        ax_err.set_title("Tracking errors"); ax_err.set_xlabel("Time (s)")
-        ax_err.grid(True); ax_err.legend(loc="best")
+        # Reference path is complete as a visual guide; robot path and marker
+        # are updated with each incoming CSV sample.
+        ref_line.set_data(rx, ry)
+        robot_line.set_data(x, y)
+        start_mark.set_data([x[0]], [y[0]])
+        current_mark.set_data([x[-1]], [y[-1]])
+        for line, vals in zip(err_lines, (ex, ey, et)): line.set_data(t, vals)
+        for line, vals in zip(s_lines, (s1, s2)): line.set_data(t, vals)
+        for line, vals in zip(cmd_lines, (v, w)): line.set_data(t, vals)
 
-        ax_s.plot(t, s1, label="s1")
-        ax_s.plot(t, s2, label="s2")
-        ax_s.axhline(0, linewidth=0.7)
-        ax_s.set_title("Sliding surfaces"); ax_s.set_xlabel("Time (s)")
-        ax_s.grid(True); ax_s.legend(loc="best")
-
-        ax_cmd.plot(t, v, label="v command (m/s)")
-        ax_cmd.plot(t, w, label="ω command (rad/s)")
-        ax_cmd.set_title("Commands"); ax_cmd.set_xlabel("Time (s)")
-        ax_cmd.grid(True); ax_cmd.legend(loc="best")
+        # Expand time axis as simulation advances; data visibly scrolls/grows
+        # across all panels on the same simulation-time clock.
+        xmax = max(10.0, t[-1] + 0.5)
+        for ax in (ax_err, ax_s, ax_cmd):
+            ax.set_xlim(0.0, xmax)
+            ax.relim(); ax.autoscale_view(scalex=False, scaley=True)
+        ax_path.relim(); ax_path.autoscale_view()
+        ax_path.set_aspect("equal", adjustable="datalim")
 
         n = len(rows)
-        rmsx = (sum(a*a for a in ex) / n) ** 0.5
-        rmsy = (sum(a*a for a in ey) / n) ** 0.5
-        rmst = (sum(a*a for a in et) / n) ** 0.5
+        rmsx = (sum(a*a for a in ex if a == a) / n) ** 0.5
+        rmsy = (sum(a*a for a in ey if a == a) / n) ** 0.5
+        rmst = (sum(a*a for a in et if a == a) / n) ** 0.5
         fig.suptitle(
-            f"SMC Monitor | {path.name} | t={t[-1]:.1f}s | "
+            f"LIVE SMC | {path.name} | t={t[-1]:.2f}s | "
             f"RMS ex={rmsx:.2f}m ey={rmsy:.2f}m eθ={rmst:.2f}rad"
         )
-        fig.canvas.draw_idle()
+        return [ref_line, robot_line, start_mark, current_mark, *err_lines, *s_lines, *cmd_lines]
 
-    animation = FuncAnimation(fig, update, interval=750, cache_frame_data=False)
+    animation = FuncAnimation(fig, update, interval=250, cache_frame_data=False)
     update(None)
     plt.show(block=True)
 
