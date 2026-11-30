@@ -90,3 +90,34 @@ ros2 launch smc_turtlebot3 smc_experiment.launch.py trajectory:=circle
 
 The SMC switching correction has also been fixed so its direction changes with
 the sign of each sliding surface, as required by the reaching law in Eq. (23).
+
+
+## Two-stage simulation workflow
+
+Launching an experiment opens Gazebo with the Burger held stationary and a
+separate analytical dashboard showing the complete reference path, its start
+point and the robot's initial point. The controller waits for an explicit
+service call; it does not start moving automatically.
+
+Start Gazebo and the figure-eight setup:
+
+```bash
+ros2 launch smc_turtlebot3 smc_experiment.launch.py trajectory:=figure_eight
+```
+
+Only after both windows are ready, start tracking:
+
+```bash
+ros2 service call /smc/start std_srvs/srv/Trigger "{}"
+```
+
+Stop the robot without closing Gazebo:
+
+```bash
+ros2 service call /smc/stop std_srvs/srv/Trigger "{}"
+```
+
+Use `trajectory:=circle` to prepare the circle instead. Both closed paths
+repeat continuously until `/smc/stop` is called or the launch is terminated.
+The analytical dashboard assumes the default Gazebo Burger spawn pose
+(x=0, y=0, yaw=0) and the configured initial longitudinal offset.
