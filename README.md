@@ -117,7 +117,6 @@ Stop the robot without closing Gazebo:
 ros2 service call /smc/stop std_srvs/srv/Trigger "{}"
 ```
 
-Use `trajectory:=circle` to prepare the circle instead. Both closed paths
-repeat continuously until `/smc/stop` is called or the launch is terminated.
+Use `trajectory:=circle` to prepare the circle instead. Each trajectory is executed once and the controller automatically commands zero velocity at the end. `/smc/stop` remains available for an early manual stop.
 The analytical dashboard assumes the default Gazebo Burger spawn pose
 (x=0, y=0, yaw=0) and the configured initial longitudinal offset.
