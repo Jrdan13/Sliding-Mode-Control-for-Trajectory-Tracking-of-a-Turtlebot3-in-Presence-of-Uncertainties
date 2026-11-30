@@ -165,9 +165,8 @@ def compute_smc(state: RobotState, reference: ReferenceState,
         params.q_2 * s_2 + params.p_2 * sat_2
         - d_2 * params.delta_beta_max / params.beta_nom
     ) / beta_upper
-    # Keep switching gains non-negative so the reaching action cannot reverse.
-    k_1 = max(0.0, k_1)
-    k_2 = max(0.0, k_2)
+    # The paper's gain expressions are signed. Since sat(s/phi) has the
+    # sign of s, k_i * sat(s_i/phi) remains a reaching term on both sides.
 
     u_eq_1 = -d_1 / (params.alpha_nom * cos_theta_e)
     u_eq_2 = -d_2 / params.beta_nom
