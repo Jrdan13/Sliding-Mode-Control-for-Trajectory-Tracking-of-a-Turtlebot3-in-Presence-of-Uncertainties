@@ -19,6 +19,7 @@ setup(
     tests_require=['pytest'],
     entry_points={
         'console_scripts': [
+            'smc_controller = smc_turtlebot3.smc_controller_node:main',
         ],
     },
 )
