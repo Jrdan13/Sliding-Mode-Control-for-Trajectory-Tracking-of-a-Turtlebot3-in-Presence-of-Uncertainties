@@ -36,8 +36,8 @@ def test_circle_closes_after_one_lap():
 
 def test_figure_eight_has_two_lobes_and_returns_to_start():
     generator = PaperTrajectoryGenerator("figure_eight")
-    left = generator._path_at_distance(generator.length * 0.25)
-    right = generator._path_at_distance(generator.length * 0.75)
-    assert left[1] * right[1] < 0.0
+    left_lobe = generator._path_at_distance(generator.length * 0.125)
+    right_lobe = generator._path_at_distance(generator.length * 0.625)
+    assert left_lobe[0] * right_lobe[0] < 0.0
     assert math.hypot(generator.points[-1][0] - generator.points[0][0],
                       generator.points[-1][1] - generator.points[0][1]) < 1e-6
