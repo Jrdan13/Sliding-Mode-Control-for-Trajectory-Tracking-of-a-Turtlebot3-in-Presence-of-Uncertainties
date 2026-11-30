@@ -21,4 +21,4 @@ ros2 launch smc_turtlebot3 smc_experiment.launch.py trajectory:=trajectory_1
 ros2 launch smc_turtlebot3 smc_experiment.launch.py trajectory:=trajectory_2
 ```
 
-The node writes a CSV file under `results/` (or the configured results_dir) with reference/actual poses, tracking errors, sliding variables, controller terms and velocity commands.
+The node writes a CSV file under `results/` (or the configured results_dir) with reference/actual poses, tracking errors, sliding variables, controller terms, velocity commands and a `disturbance_active` flag. The optional wrench event is scheduled at 10 s for 0.25 s by default.
