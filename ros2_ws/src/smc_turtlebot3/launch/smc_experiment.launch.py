@@ -1,9 +1,10 @@
-"""Launch the empty TurtleBot3 world and SMC experiment."""
+"""Launch empty Gazebo, SMC trajectory tracking and optional disturbance."""
 import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import IncludeLaunchDescription, SetEnvironmentVariable, DeclareLaunchArgument
+from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
@@ -11,8 +12,10 @@ from launch_ros.actions import Node
 
 def generate_launch_description():
     gazebo_share = get_package_share_directory("turtlebot3_gazebo")
+    package_share = get_package_share_directory("smc_turtlebot3")
     trajectory = LaunchConfiguration("trajectory")
     initial_error = LaunchConfiguration("initial_x_error")
+    enable_disturbance = LaunchConfiguration("enable_disturbance")
     empty_world = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
             os.path.join(gazebo_share, "launch", "empty_world.launch.py")
@@ -22,16 +25,28 @@ def generate_launch_description():
         package="smc_turtlebot3",
         executable="smc_controller",
         output="screen",
-        parameters=[{
-            "use_sim_time": True,
-            "trajectory": trajectory,
-            "initial_x_error": initial_error,
-        }],
+        parameters=[
+            os.path.join(package_share, "config", "controller.yaml"),
+            {
+                "trajectory": trajectory,
+                "initial_x_error": initial_error,
+                "use_sim_time": True,
+            },
+        ],
+    )
+    disturbance = Node(
+        package="smc_turtlebot3",
+        executable="smc_disturbance",
+        output="screen",
+        parameters=[{"use_sim_time": True}],
+        condition=IfCondition(enable_disturbance),
     )
     return LaunchDescription([
         DeclareLaunchArgument("trajectory", default_value="trajectory_1"),
         DeclareLaunchArgument("initial_x_error", default_value="0.50"),
+        DeclareLaunchArgument("enable_disturbance", default_value="false"),
         SetEnvironmentVariable("TURTLEBOT3_MODEL", "burger"),
         empty_world,
         controller,
+        disturbance,
     ])
