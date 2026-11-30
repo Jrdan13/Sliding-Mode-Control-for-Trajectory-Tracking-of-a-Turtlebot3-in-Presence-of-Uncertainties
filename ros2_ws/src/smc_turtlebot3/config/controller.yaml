@@ -19,10 +19,10 @@ smc_controller:
     max_angular_acceleration: 3.0
     disturbance_start: 10.0
     disturbance_duration: 1.5
-    disturbance_model_name: turtlebot3_burger
+    disturbance_model_name: burger
     disturbance_link_name: base_link
-    disturbance_force_x: 0.0
-    disturbance_force_y: 0.20
+    disturbance_force_x: 0.80
+    disturbance_force_y: 0.0
     disturbance_force_z: 0.0
     recovery_tolerance: 0.05
     recovery_heading_tolerance: 0.10
