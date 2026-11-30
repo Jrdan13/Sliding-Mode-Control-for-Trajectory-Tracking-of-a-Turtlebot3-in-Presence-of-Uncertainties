@@ -41,3 +41,13 @@ def test_figure_eight_has_two_lobes_and_returns_to_start():
     assert upper_lobe[1] * lower_lobe[1] < 0.0
     assert math.hypot(generator.points[-1][0] - generator.points[0][0],
                       generator.points[-1][1] - generator.points[0][1]) < 1e-6
+
+
+@pytest.mark.parametrize("name", ["figure_eight", "circle", "paper_trajectory_2"])
+def test_trajectory_has_finite_single_pass_duration(name):
+    generator = PaperTrajectoryGenerator(name)
+    assert math.isfinite(generator.duration)
+    assert generator.duration > 0.0
+    end = generator.sample(generator.duration)
+    assert math.hypot(end.x - generator.points[-1][0],
+                      end.y - generator.points[-1][1]) < 1e-3
