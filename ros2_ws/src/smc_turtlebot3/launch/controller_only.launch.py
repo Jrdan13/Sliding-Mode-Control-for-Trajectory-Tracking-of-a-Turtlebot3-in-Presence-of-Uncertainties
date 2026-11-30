@@ -31,7 +31,7 @@ def generate_launch_description():
     )
     return LaunchDescription([
         DeclareLaunchArgument("trajectory", default_value="figure_eight"),
-        DeclareLaunchArgument("initial_x_error", default_value="0.0"),
+        DeclareLaunchArgument("initial_x_error", default_value="0.50"),
         DeclareLaunchArgument("delta_alpha_max", default_value="0.0"),
         DeclareLaunchArgument("delta_beta_max", default_value="0.0"),
         controller,
