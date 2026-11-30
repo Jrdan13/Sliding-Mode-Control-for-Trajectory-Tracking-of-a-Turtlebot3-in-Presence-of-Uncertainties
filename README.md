@@ -4,11 +4,11 @@ ROS 2 Humble / Gazebo Classic implementation of the sliding-mode trajectory-trac
 
 ## Active implementation
 
-The ROS controller now calls the paper-based `compute_smc()` law on every control cycle. The SMC acceleration channels are integrated into bounded velocity setpoints because the stock Gazebo Classic Burger differential-drive plugin accepts `geometry_msgs/Twist`, not motor torque. This is an actuator-interface adaptation; it is not direct wheel-torque actuation or an exact reproduction of the PatrolBot PI architecture.
+The ROS controller calls the paper-based `compute_smc()` law on every control cycle. The SMC acceleration channels are integrated into bounded velocity setpoints because the stock Gazebo Classic Burger differential-drive plugin accepts `geometry_msgs/Twist`, not motor torque. This is an actuator-interface adaptation; it is not direct wheel-torque actuation or an exact reproduction of the PatrolBot PI architecture.
 
 The configured Burger model uses R=0.033 m, L=0.080 m, effective mass 1.145 kg and estimated yaw inertia 0.0215 kg m^2. The mass/inertia estimates must be checked against the exact SDF installed in the lab before final reporting.
 
-## Build
+## Build and software tests
 
 ```bash
 cd ~/Sliding-Mode-Control-for-Trajectory-Tracking-of-a-Turtlebot3-in-Presence-of-Uncertainties
@@ -36,13 +36,13 @@ Disturbance rejection (1 N for 0.25 s at 10 s; project extension):
 ros2 launch smc_turtlebot3 smc_experiment.launch.py trajectory:=trajectory_1 enable_disturbance:=true
 ```
 
-Uncertainty test: the nominal coefficients are printed when the controller starts. For the configured model they are approximately alpha=26.5 and beta=112.6. A 20% uncertainty-bound run is:
+Uncertainty test: the nominal coefficients are printed when the controller starts. For the configured model they are approximately alpha=26.5 and beta=112.8. A 20% uncertainty-bound run is:
 
 ```bash
 ros2 launch smc_turtlebot3 smc_experiment.launch.py trajectory:=trajectory_1 delta_alpha_max:=5.3 delta_beta_max:=22.5
 ```
 
-Repeat the nominal run with `trajectory:=trajectory_2` after trajectory 1 has been recorded.
+Repeat nominal tracking with `trajectory:=trajectory_2` after trajectory 1 has been recorded.
 
 ## Live dashboard
 
@@ -69,4 +69,4 @@ python3 ros2_ws/src/smc_turtlebot3/analysis/analyze_results.py results/<experime
 - The disturbance test is a project extension, not a reproduction of a disturbance experiment in the paper.
 - No tracking or robustness result should be claimed until the corresponding Gazebo run and CSV analysis are complete.
 
-See `docs/PAPER_REFERENCE.md`, `docs/SMC_IMPLEMENTATION_NOTES.md` and `docs/ACTIVE_SMC_EXPERIMENTS.md`.
+See `docs/PAPER_REFERENCE.md`, `docs/SMC_IMPLEMENTATION_NOTES.md` and `docs/SCIENTIFIC_METHOD.md`.
