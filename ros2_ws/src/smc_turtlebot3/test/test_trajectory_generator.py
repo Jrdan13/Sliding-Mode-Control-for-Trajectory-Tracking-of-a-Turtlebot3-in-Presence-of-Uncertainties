@@ -1,11 +1,10 @@
 import math
-
 import pytest
 
 from smc_turtlebot3.trajectory_generator import PaperTrajectoryGenerator
 
 
-@pytest.mark.parametrize("name", ["trajectory_1", "trajectory_2"])
+@pytest.mark.parametrize("name", ["trajectory_1", "figure_eight", "circle", "paper_trajectory_2"])
 def test_reference_starts_at_local_origin_with_aligned_heading(name):
     generator = PaperTrajectoryGenerator(name)
     reference = generator.sample(0.0)
@@ -15,7 +14,7 @@ def test_reference_starts_at_local_origin_with_aligned_heading(name):
     assert reference.linear_velocity == pytest.approx(0.0)
 
 
-@pytest.mark.parametrize("name", ["trajectory_1", "trajectory_2"])
+@pytest.mark.parametrize("name", ["figure_eight", "circle"])
 def test_reference_samples_are_finite_and_speed_is_nonnegative(name):
     generator = PaperTrajectoryGenerator(name)
     reference = generator.sample(8.0)
@@ -26,3 +25,19 @@ def test_reference_samples_are_finite_and_speed_is_nonnegative(name):
     )
     assert all(math.isfinite(value) for value in values)
     assert reference.linear_velocity >= 0.0
+
+
+def test_circle_closes_after_one_lap():
+    generator = PaperTrajectoryGenerator("circle")
+    end = generator._path_at_distance(generator.length)
+    start = generator._path_at_distance(0.0)
+    assert math.hypot(end[0] - start[0], end[1] - start[1]) < 1e-6
+
+
+def test_figure_eight_has_two_lobes_and_returns_to_start():
+    generator = PaperTrajectoryGenerator("figure_eight")
+    left = generator._path_at_distance(generator.length * 0.25)
+    right = generator._path_at_distance(generator.length * 0.75)
+    assert left[1] * right[1] < 0.0
+    assert math.hypot(generator.points[-1][0] - generator.points[0][0],
+                      generator.points[-1][1] - generator.points[0][1]) < 1e-6
