@@ -9,7 +9,7 @@ import math
 import time
 
 import rclpy
-from geometry_msgs.msg import Twist
+from geometry_msgs.msg import PoseStamped, Twist
 from std_srvs.srv import Trigger
 from nav_msgs.msg import Odometry
 from rclpy.node import Node
@@ -70,6 +70,7 @@ class SMCControllerNode(Node):
         self.trajectory_name = str(self.get_parameter("trajectory").value)
         self.generator = PaperTrajectoryGenerator(self.trajectory_name)
         self.publisher = self.create_publisher(Twist, str(self.get_parameter("cmd_vel_topic").value), 10)
+        self.reference_publisher = self.create_publisher(PoseStamped, "/smc/reference_pose", 10)
         self.subscription = self.create_subscription(Odometry, str(self.get_parameter("odom_topic").value), self.odom_callback, 10)
         self.state = None
         self.last_odom_wall = None
@@ -197,6 +198,14 @@ class SMCControllerNode(Node):
             return
 
         reference = self.reference_at(elapsed)
+        reference_msg = PoseStamped()
+        reference_msg.header.stamp = now.to_msg()
+        reference_msg.header.frame_id = "odom"
+        reference_msg.pose.position.x = reference.x
+        reference_msg.pose.position.y = reference.y
+        reference_msg.pose.orientation.z = math.sin(reference.theta / 2.0)
+        reference_msg.pose.orientation.w = math.cos(reference.theta / 2.0)
+        self.reference_publisher.publish(reference_msg)
 
         try:
             smc = compute_smc(self.state, reference, self.params)
