@@ -42,10 +42,12 @@ class SMCControllerNode(Node):
             "max_linear_acceleration": 0.60, "max_angular_acceleration": 3.0,
             "odom_timeout": 0.50, "results_dir": "results",
             "disturbance_start": 10.0, "disturbance_duration": 1.5,
-            "disturbance_model_name": "turtlebot3_burger",
+            "disturbance_model_name": "burger",
             "disturbance_link_name": "base_link",
-            "disturbance_force_x": 0.0, "disturbance_force_y": 0.20,
+            "disturbance_force_x": 0.0, "disturbance_force_y": 0.0,
             "disturbance_force_z": 0.0,
+            "disturbance_torque_x": 0.0, "disturbance_torque_y": 0.0,
+            "disturbance_torque_z": 0.12,
             "recovery_tolerance": 0.05, "recovery_heading_tolerance": 0.10,
             "recovery_timeout": 15.0,
         }
@@ -211,12 +213,15 @@ class SMCControllerNode(Node):
         link_name = str(self.get_parameter("disturbance_link_name").value)
         request = ApplyLinkWrench.Request()
         request.link_name = f"{model_name}::{link_name}"
-        request.reference_frame = request.link_name
+        request.reference_frame = "world"
         request.reference_point = Point()
         request.wrench = Wrench()
         request.wrench.force.x = float(self.get_parameter("disturbance_force_x").value)
         request.wrench.force.y = float(self.get_parameter("disturbance_force_y").value)
         request.wrench.force.z = float(self.get_parameter("disturbance_force_z").value)
+        request.wrench.torque.x = float(self.get_parameter("disturbance_torque_x").value)
+        request.wrench.torque.y = float(self.get_parameter("disturbance_torque_y").value)
+        request.wrench.torque.z = float(self.get_parameter("disturbance_torque_z").value)
         request.start_time.sec = 0
         request.start_time.nanosec = 0
         duration = float(self.get_parameter("disturbance_duration").value)
@@ -226,7 +231,8 @@ class SMCControllerNode(Node):
         self.get_logger().info(
             f"Applying Gazebo body-frame wrench to {request.link_name}: "
             f"Fx={request.wrench.force.x:.3f} N, Fy={request.wrench.force.y:.3f} N, "
-            f"Fz={request.wrench.force.z:.3f} N for {duration:.2f} s."
+            f"Fz={request.wrench.force.z:.3f} N, "
+            f"Tz={request.wrench.torque.z:.3f} Nm in world frame for {duration:.2f} s."
         )
         future = self.apply_wrench_client.call_async(request)
         future.add_done_callback(self.on_wrench_applied)
@@ -491,12 +497,20 @@ class SMCControllerNode(Node):
         disturbance_force_x = float(self.get_parameter("disturbance_force_x").value) if disturbance_active else 0.0
         disturbance_force_y = float(self.get_parameter("disturbance_force_y").value) if disturbance_active else 0.0
         disturbance_force_z = float(self.get_parameter("disturbance_force_z").value) if disturbance_active else 0.0
+        disturbance_torque_x = float(self.get_parameter("disturbance_torque_x").value) if disturbance_active else 0.0
+        disturbance_torque_y = float(self.get_parameter("disturbance_torque_y").value) if disturbance_active else 0.0
+        disturbance_torque_z = float(self.get_parameter("disturbance_torque_z").value) if disturbance_active else 0.0
 
         self.logger.write(
             time_s=elapsed, disturbance_active=disturbance_active,
             disturbance_force_x=disturbance_force_x,
             disturbance_force_y=disturbance_force_y,
             disturbance_force_z=disturbance_force_z,
+            disturbance_torque_x=disturbance_torque_x,
+            disturbance_torque_y=disturbance_torque_y,
+            disturbance_torque_z=disturbance_torque_z,
+            actual_linear_velocity=self.state.linear_velocity,
+            actual_angular_velocity=self.state.angular_velocity,
             disturbance_service_success=int(self.disturbance_service_success),
             nominal_command_v=self.command_v, nominal_command_omega=self.command_w,
             trajectory=self.trajectory_name,
