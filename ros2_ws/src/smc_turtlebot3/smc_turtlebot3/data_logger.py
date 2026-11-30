@@ -1,0 +1,30 @@
+"""CSV experiment logger for SMC trajectory tracking."""
+import csv
+from datetime import datetime
+from pathlib import Path
+
+
+class ExperimentLogger:
+    FIELDS = [
+        "time_s", "trajectory", "reference_x", "reference_y", "reference_theta",
+        "actual_x", "actual_y", "actual_theta", "x_error", "y_error",
+        "theta_error", "s1", "s2", "d1", "d2", "k1", "k2", "u1", "u2",
+        "reference_v", "reference_omega", "command_v", "command_omega"
+    ]
+
+    def __init__(self, trajectory, output_dir="results"):
+        folder = Path(output_dir).expanduser()
+        folder.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        self.path = folder / f"{trajectory}_{stamp}.csv"
+        self.file = self.path.open("w", newline="", encoding="utf-8")
+        self.writer = csv.DictWriter(self.file, fieldnames=self.FIELDS)
+        self.writer.writeheader()
+
+    def write(self, **row):
+        self.writer.writerow(row)
+
+    def close(self):
+        if not self.file.closed:
+            self.file.flush()
+            self.file.close()
