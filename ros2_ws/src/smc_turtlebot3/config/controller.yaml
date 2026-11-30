@@ -3,7 +3,7 @@ smc_controller:
     use_sim_time: true
     odom_topic: /odom
     cmd_vel_topic: /cmd_vel
-    trajectory: trajectory_1
+    trajectory: figure_eight
     initial_x_error: 0.50
     control_rate: 10.0
     robot_mass: 1.145
