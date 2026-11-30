@@ -12,8 +12,13 @@ smc_controller:
     delta_beta_max: 0.0
     boundary_layer: 0.05
     max_linear_speed: 0.22
-    max_angular_speed: 2.0
-    max_linear_acceleration: 0.50
+    max_reverse_speed: 0.08
+    max_angular_speed: 1.5
+    max_linear_acceleration: 0.35
     max_angular_acceleration: 2.0
+    kx: 0.8
+    ky: 1.5
+    k_theta: 2.2
+    recovery_angle: 1.20
     odom_timeout: 0.50
     results_dir: results
