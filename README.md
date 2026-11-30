@@ -44,16 +44,71 @@ ros2 launch smc_turtlebot3 smc_experiment.launch.py trajectory:=figure_eight del
 
 Repeat nominal tracking with `trajectory:=circle` after trajectory 1 has been recorded.
 
-## Live dashboard
+## Four-window experiment workflow
 
-In a second terminal:
+The experiment is deliberately split into four independent terminals. Gazebo, RViz2, the controller/commands, and CSV monitoring are not launched in one combined process.
+
+### Window 1 — Gazebo only
 
 ```bash
-ros2 run smc_turtlebot3 live_dashboard results
+source /opt/ros/humble/setup.bash
+source ~/turtlebot3_ws/install/setup.bash
+cd ~/Sliding-Mode-Control-for-Trajectory-Tracking-of-a-Turtlebot3-in-Presence-of-Uncertainties/ros2_ws
+source install/setup.bash
+ros2 launch smc_turtlebot3 gazebo_only.launch.py
 ```
 
-CSV rows are flushed immediately so the live dashboard can read samples during the run.
+This window contains only Gazebo and the Burger simulation.
 
+### Window 2 — RViz2 live tracking only
+
+```bash
+source /opt/ros/humble/setup.bash
+source ~/turtlebot3_ws/install/setup.bash
+cd ~/Sliding-Mode-Control-for-Trajectory-Tracking-of-a-Turtlebot3-in-Presence-of-Uncertainties/ros2_ws
+source install/setup.bash
+ros2 launch smc_turtlebot3 live_view.launch.py
+```
+
+RViz2 displays the Gazebo robot from live TF/robot-description streams, the full reference path on `/smc/reference_path`, and the actual path built from live odometry on `/smc/actual_path`. It is not a post-run plot and does not read the CSV.
+
+### Window 3 — Controller and experiment commands
+
+Start the controller in the background so this terminal remains available for commands:
+
+```bash
+source /opt/ros/humble/setup.bash
+source ~/turtlebot3_ws/install/setup.bash
+cd ~/Sliding-Mode-Control-for-Trajectory-Tracking-of-a-Turtlebot3-in-Presence-of-Uncertainties/ros2_ws
+source install/setup.bash
+ros2 launch smc_turtlebot3 controller_only.launch.py trajectory:=figure_eight > /tmp/smc_controller.log 2>&1 &
+```
+
+Wait until the controller services are ready, then start the experiment:
+
+```bash
+until ros2 service list | grep -q '^/smc/start$'; do sleep 1; done
+ros2 service call /smc/start std_srvs/srv/Trigger "{}"
+```
+
+Stop manually at any time:
+
+```bash
+ros2 service call /smc/stop std_srvs/srv/Trigger "{}"
+```
+
+For the circle, launch the controller with `trajectory:=circle` instead. Each reference path is intended to be executed once.
+
+### Window 4 — CSV file updating live
+
+```bash
+cd ~/Sliding-Mode-Control-for-Trajectory-Tracking-of-a-Turtlebot3-in-Presence-of-Uncertainties/ros2_ws
+watch -n 0.5 'f=$(ls -t results/*.csv 2>/dev/null | head -n1); if [ -n "$f" ]; then echo "FILE: $f"; tail -n 10 "$f"; else echo "Waiting for experiment..."; fi'
+```
+
+The CSV is written and flushed during the experiment. It is reserved for later numerical analysis; RViz2 does not use it.
+
+`gazebo_only.launch.py`, `live_view.launch.py`, and `controller_only.launch.py` are the separate entry points for this workflow. The older combined `smc_experiment.launch.py` is retained for compatibility but is not used in the four-window workflow.
 ## Analyze results
 
 ```bash
