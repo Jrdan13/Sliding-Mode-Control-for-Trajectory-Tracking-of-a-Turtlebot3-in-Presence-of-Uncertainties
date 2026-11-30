@@ -110,7 +110,7 @@ class SMCControllerNode(Node):
             )
             self.command_v = 0.0
             self.command_w = 0.0
-            self.get_logger().info(f"Initial pose acquired. Reference start is {offset:.3f} m behind the robot.")
+            self.get_logger().info(f"Initial pose acquired. Trajectory start offset: {offset:.3f} m; robot is aligned with the path start when offset is zero.")
 
     def start_experiment(self, request, response):
         if self.state is None or self.origin is None:
