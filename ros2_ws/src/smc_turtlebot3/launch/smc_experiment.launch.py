@@ -16,6 +16,7 @@ def generate_launch_description():
     trajectory = LaunchConfiguration("trajectory")
     initial_error = LaunchConfiguration("initial_x_error")
     enable_disturbance = LaunchConfiguration("enable_disturbance")
+    enable_dashboard = LaunchConfiguration("enable_dashboard")
     delta_alpha = LaunchConfiguration("delta_alpha_max")
     delta_beta = LaunchConfiguration("delta_beta_max")
     empty_world = IncludeLaunchDescription(
@@ -24,6 +25,7 @@ def generate_launch_description():
     dashboard = Node(
         package="smc_turtlebot3", executable="live_dashboard", output="screen",
         arguments=["results", trajectory, initial_error],
+        condition=IfCondition(enable_dashboard),
     )
     controller = Node(
         package="smc_turtlebot3", executable="smc_controller", output="screen",
@@ -47,6 +49,7 @@ def generate_launch_description():
         DeclareLaunchArgument("trajectory", default_value="figure_eight"),
         DeclareLaunchArgument("initial_x_error", default_value="0.50"),
         DeclareLaunchArgument("enable_disturbance", default_value="false"),
+        DeclareLaunchArgument("enable_dashboard", default_value="false"),
         DeclareLaunchArgument("delta_alpha_max", default_value="0.0"),
         DeclareLaunchArgument("delta_beta_max", default_value="0.0"),
         SetEnvironmentVariable("TURTLEBOT3_MODEL", "burger"),
