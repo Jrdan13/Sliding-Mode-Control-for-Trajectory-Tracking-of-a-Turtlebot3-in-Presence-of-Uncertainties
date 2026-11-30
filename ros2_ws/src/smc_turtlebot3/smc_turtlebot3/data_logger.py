@@ -20,9 +20,11 @@ class ExperimentLogger:
         self.file = self.path.open("w", newline="", encoding="utf-8")
         self.writer = csv.DictWriter(self.file, fieldnames=self.FIELDS)
         self.writer.writeheader()
+        self.file.flush()
 
     def write(self, **row):
         self.writer.writerow(row)
+        self.file.flush()
 
     def close(self):
         if not self.file.closed:
