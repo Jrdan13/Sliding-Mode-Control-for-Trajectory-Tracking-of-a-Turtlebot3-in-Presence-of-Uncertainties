@@ -16,6 +16,16 @@ channels into bounded velocity setpoints. This is a platform actuator
 adaptation, not direct torque actuation and not an exact reproduction of the
 PatrolBot PI actuator architecture.
 
+### Sign convention correction (paper Eqs. 23-28)
+
+Equation (23) requires the switching action to reverse direction when each
+surface changes sign. Equation (28) already produces a signed correction
+because its numerator contains q_i*s_i + p_i*sat(s_i/phi). The previous code
+multiplied this signed correction by sat(s_i/phi) a second time, destroying
+the required sign reversal. The implementation now uses u_i = u_eq_i - k_i,
+where k_i is the signed robust correction from Eq. (28). Unit tests check
+both positive and negative surface values for both channels.
+
 ## Burger model estimates
 
 Configured effective parameters:
