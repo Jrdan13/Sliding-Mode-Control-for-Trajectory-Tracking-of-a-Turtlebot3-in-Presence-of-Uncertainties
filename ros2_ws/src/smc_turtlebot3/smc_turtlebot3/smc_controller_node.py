@@ -41,7 +41,7 @@ class SMCControllerNode(Node):
             "max_linear_speed": 0.22, "max_angular_speed": 1.5,
             "max_linear_acceleration": 0.60, "max_angular_acceleration": 3.0,
             "odom_timeout": 0.50, "results_dir": "results",
-            "disturbance_start": 10.0, "disturbance_duration": 1.5,
+            "disturbance_start": 10.0, "disturbance_duration": 0.75,
             "disturbance_model_name": "burger",
             "disturbance_link_name": "base_link",
             "disturbance_force_x": 0.0, "disturbance_force_y": 0.0,
