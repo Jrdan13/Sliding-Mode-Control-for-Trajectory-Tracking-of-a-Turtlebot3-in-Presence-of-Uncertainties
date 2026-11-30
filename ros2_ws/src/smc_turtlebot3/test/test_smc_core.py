@@ -54,3 +54,20 @@ def test_signed_switching_gain_preserves_reaching_action_for_negative_surface():
     assert result.s_1 < 0.0
     assert result.k_1 < 0.0
     assert result.linear_acceleration_command < 0.0
+
+
+def test_burger_nominal_coefficients_are_physical_and_finite():
+    mass, inertia, radius, half_separation = 1.145, 0.0215, 0.033, 0.080
+    alpha = 1.0 / (radius * mass)
+    beta = half_separation / (radius * inertia)
+    assert alpha == pytest.approx(26.48, rel=1e-3)
+    assert beta == pytest.approx(112.77, rel=1e-3)
+
+
+def test_smc_acceleration_channels_match_dynamic_coefficients():
+    params = SMCParameters(alpha_nom=26.48, beta_nom=112.77)
+    state = RobotState(0.5, 0.0, 0.0, 0.0, 0.0)
+    reference = ReferenceState(0.0, 0.0, 0.0, 0.2, 0.0, 0.0, 0.0)
+    result = compute_smc(state, reference, params)
+    assert result.linear_acceleration_command == pytest.approx(params.alpha_nom * result.u_1)
+    assert result.angular_acceleration_command == pytest.approx(params.beta_nom * result.u_2)
