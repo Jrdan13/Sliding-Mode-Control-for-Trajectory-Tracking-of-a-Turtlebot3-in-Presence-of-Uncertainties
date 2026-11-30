@@ -156,8 +156,9 @@ class SMCControllerNode(Node):
             self.get_logger().error(f"SMC validity/safety stop: {exc}")
             return
 
-        # Integrate the paper's dynamic acceleration channels into the stock
-        # Gazebo diff-drive plugin's velocity-setpoint interface.
+        # One-step acceleration-to-velocity adapter for the stock Gazebo
+        # diff-drive plugin. Re-anchor each setpoint to measured odometry
+        # instead of accumulating an open-loop velocity integrator.
         a_v = self.clamp(
             smc.linear_acceleration_command,
             float(self.get_parameter("max_linear_acceleration").value),
@@ -167,11 +168,11 @@ class SMCControllerNode(Node):
             float(self.get_parameter("max_angular_acceleration").value),
         )
         self.command_v = self.clamp(
-            self.command_v + a_v * dt,
+            self.state.linear_velocity + a_v * dt,
             float(self.get_parameter("max_linear_speed").value),
         )
         self.command_w = self.clamp(
-            self.command_w + a_w * dt,
+            self.state.angular_velocity + a_w * dt,
             float(self.get_parameter("max_angular_speed").value),
         )
         self.publish_velocity(self.command_v, self.command_w)
