@@ -18,6 +18,11 @@ smc_controller:
     max_linear_acceleration: 0.60
     max_angular_acceleration: 3.0
     disturbance_start: 10.0
-    disturbance_duration: 0.25
+    disturbance_duration: 1.5
+    disturbance_linear_velocity: 0.0
+    disturbance_angular_velocity: 0.9
+    recovery_tolerance: 0.05
+    recovery_heading_tolerance: 0.10
+    recovery_timeout: 15.0
     odom_timeout: 0.50
     results_dir: results
