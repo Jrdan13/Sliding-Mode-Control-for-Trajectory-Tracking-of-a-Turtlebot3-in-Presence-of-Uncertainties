@@ -184,6 +184,18 @@ class SMCControllerNode(Node):
             return
         dt = min(dt, 0.2)
         self.last_control_time = now
+        if elapsed >= self.generator.duration:
+            self.publish_velocity(0.0, 0.0)
+            self.started = False
+            self.finished = True
+            if self.logger is not None:
+                self.logger.close()
+                self.logger = None
+            self.get_logger().info(
+                f"Trajectory completed after one pass ({self.generator.duration:.2f} s). Robot stopped."
+            )
+            return
+
         reference = self.reference_at(elapsed)
 
         try:
@@ -238,7 +250,7 @@ class SMCControllerNode(Node):
                 f"| v={self.command_v:+.3f} w={self.command_w:+.3f}"
             )
 
-        # Closed reference paths repeat indefinitely until /smc/stop or Ctrl+C.
+        # The experiment ends automatically after one complete reference pass.
 
     def destroy_node(self):
         self.publish_velocity(0.0, 0.0)
