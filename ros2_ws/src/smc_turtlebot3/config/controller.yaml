@@ -4,8 +4,8 @@ smc_controller:
     odom_topic: /odom
     cmd_vel_topic: /cmd_vel
     trajectory: figure_eight
-    initial_x_error: 0.50
-    control_rate: 10.0
+    initial_x_error: 0.0
+    control_rate: 30.0
     robot_mass: 1.145
     yaw_inertia: 0.0215
     wheel_radius: 0.033
