@@ -21,6 +21,10 @@ def generate_launch_description():
     empty_world = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(os.path.join(gazebo_share, "launch", "empty_world.launch.py"))
     )
+    dashboard = Node(
+        package="smc_turtlebot3", executable="live_dashboard", output="screen",
+        arguments=["results", trajectory, initial_error],
+    )
     controller = Node(
         package="smc_turtlebot3", executable="smc_controller", output="screen",
         parameters=[
@@ -46,5 +50,5 @@ def generate_launch_description():
         DeclareLaunchArgument("delta_alpha_max", default_value="0.0"),
         DeclareLaunchArgument("delta_beta_max", default_value="0.0"),
         SetEnvironmentVariable("TURTLEBOT3_MODEL", "burger"),
-        empty_world, controller, disturbance,
+        empty_world, controller, dashboard, disturbance,
     ])
