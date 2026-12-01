@@ -6,7 +6,7 @@ from pathlib import Path
 
 class ExperimentLogger:
     FIELDS = [
-        "time_s", "disturbance_active", "disturbance_force_x", "disturbance_force_y",
+        "time_s", "phase", "recovery_attempt", "trajectory_progress_s", "disturbance_active", "disturbance_force_x", "disturbance_force_y",
         "disturbance_force_z", "disturbance_torque_x", "disturbance_torque_y",
         "disturbance_torque_z", "actual_linear_velocity", "actual_angular_velocity",
         "disturbance_service_success",
