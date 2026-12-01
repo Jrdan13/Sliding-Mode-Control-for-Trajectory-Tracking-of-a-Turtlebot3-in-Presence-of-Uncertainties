@@ -464,6 +464,16 @@ class SMCControllerNode(Node):
         reference_msg.pose.orientation.z = math.sin(target_heading / 2.0)
         reference_msg.pose.orientation.w = math.cos(target_heading / 2.0)
         self.reference_publisher.publish(reference_msg)
+        actual_pose = PoseStamped()
+        actual_pose.header.stamp = now.to_msg()
+        actual_pose.header.frame_id = "odom"
+        actual_pose.pose.position.x = self.state.x
+        actual_pose.pose.position.y = self.state.y
+        actual_pose.pose.orientation.z = math.sin(self.state.theta / 2.0)
+        actual_pose.pose.orientation.w = math.cos(self.state.theta / 2.0)
+        self.actual_path.header.stamp = now.to_msg()
+        self.actual_path.poses.append(actual_pose)
+        self.actual_path_publisher.publish(self.actual_path)
 
         if self.logger is not None:
             self.logger.write(
