@@ -456,15 +456,6 @@ class SMCControllerNode(Node):
         x_error = c * ref_dx + sn * ref_dy
         y_error = -sn * ref_dx + c * ref_dy
         theta_error = wrap_angle(self.state.theta - target_heading)
-        position_error = math.hypot(self.state.x - reference.x, self.state.y - reference.y)
-        heading_error = abs(wrap_angle(self.state.theta - reference.theta))
-        trigger_position = float(self.get_parameter("recovery_trigger_position").value)
-        trigger_heading = float(self.get_parameter("recovery_trigger_heading").value)
-        if (position_error >= trigger_position or heading_error >= trigger_heading):
-            if self.begin_recovery(now, position_error, heading_error):
-                self.run_recovery(now)
-            return
-
         reference_msg = PoseStamped()
         reference_msg.header.stamp = now.to_msg()
         reference_msg.header.frame_id = "odom"
@@ -596,6 +587,16 @@ class SMCControllerNode(Node):
             )
         else:
             reference = self.reference_at(elapsed)
+
+        position_error = math.hypot(self.state.x - reference.x, self.state.y - reference.y)
+        heading_error = abs(wrap_angle(self.state.theta - reference.theta))
+        trigger_position = float(self.get_parameter("recovery_trigger_position").value)
+        trigger_heading = float(self.get_parameter("recovery_trigger_heading").value)
+        if (position_error >= trigger_position or heading_error >= trigger_heading):
+            if self.begin_recovery(now, position_error, heading_error):
+                self.run_recovery(now)
+            return
+
         reference_msg = PoseStamped()
         reference_msg.header.stamp = now.to_msg()
         reference_msg.header.frame_id = "odom"
