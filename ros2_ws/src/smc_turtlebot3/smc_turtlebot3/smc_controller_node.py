@@ -49,7 +49,9 @@ class SMCControllerNode(Node):
             "disturbance_torque_x": 0.0, "disturbance_torque_y": 0.0,
             "disturbance_torque_z": 0.12,
             "recovery_tolerance": 0.05, "recovery_heading_tolerance": 0.10,
-            "recovery_timeout": 15.0,
+            "recovery_trigger_position": 0.08, "recovery_trigger_heading": 0.38,
+            "recovery_target_lookahead": 1.50, "recovery_position_tolerance": 0.08,
+            "recovery_max_attempts": 4, "recovery_timeout": 15.0,
         }
         for name, value in defaults.items():
             self.declare_parameter(name, value)
@@ -89,6 +91,10 @@ class SMCControllerNode(Node):
         self.origin = None
         self.initial_pose = None
         self.phase = "idle"
+        self.trajectory_time = 0.0
+        self.recovery_target_distance = None
+        self.recovery_start_time = None
+        self.recovery_attempts = 0
         self.start_time = None
         self.last_control_time = None
         self.started = False
@@ -150,6 +156,10 @@ class SMCControllerNode(Node):
         x, y, yaw = self.initial_pose
         self.origin = (x + offset * math.cos(yaw), y + offset * math.sin(yaw), yaw)
         self.start_time = None
+        self.trajectory_time = 0.0
+        self.recovery_target_distance = None
+        self.recovery_start_time = None
+        self.recovery_attempts = 0
         self.last_control_time = self.get_clock().now()
         self.started = True
         self.finished = False
@@ -244,13 +254,12 @@ class SMCControllerNode(Node):
             self.disturbance_service_success = bool(result.success)
             self.disturbance_applied = bool(result.success)
             if result.success:
-                if self.start_time is not None:
-                    self.disturbance_start_elapsed = (
-                        self.get_clock().now() - self.start_time
-                    ).nanoseconds * 1e-9
+                self.disturbance_start_elapsed = self.trajectory_time
                 self.get_logger().info(
                     f"Gazebo accepted physical disturbance: {result.status_message}"
                 )
+                if self.phase == "recovery":
+                    self.clear_physical_disturbance()
             else:
                 self.get_logger().error(
                     f"Gazebo rejected physical disturbance: {result.status_message}"
@@ -302,6 +311,212 @@ class SMCControllerNode(Node):
             angular_acceleration=local.angular_acceleration,
         )
 
+
+    def path_pose_at_distance(self, distance):
+        local_x, local_y, local_heading, _ = self.generator._path_at_distance(distance)
+        x0, y0, yaw0 = self.origin
+        c, s = math.cos(yaw0), math.sin(yaw0)
+        return (
+            x0 + c * local_x - s * local_y,
+            y0 + s * local_x + c * local_y,
+            wrap_angle(yaw0 + local_heading),
+        )
+
+    def time_at_distance(self, distance):
+        target = max(0.0, min(self.generator.length, float(distance)))
+        low, high = 0.0, self.generator.duration
+        for _ in range(45):
+            middle = 0.5 * (low + high)
+            if self.generator._distance_at_time(middle) < target:
+                low = middle
+            else:
+                high = middle
+        return 0.5 * (low + high)
+
+    def find_recovery_target(self):
+        current_s = self.generator._distance_at_time(self.trajectory_time)
+        lookahead = float(self.get_parameter("recovery_target_lookahead").value)
+        max_s = min(self.generator.length, current_s + max(0.25, lookahead))
+        x0, y0, yaw0 = self.origin
+        dx = self.state.x - x0
+        dy = self.state.y - y0
+        c, sn = math.cos(yaw0), math.sin(yaw0)
+        robot_x = c * dx + sn * dy
+        robot_y = -sn * dx + c * dy
+
+        best_distance = float("inf")
+        best_s = current_s
+        for index in range(len(self.generator.points) - 1):
+            segment_start = self.generator.distance[index]
+            segment_end = self.generator.distance[index + 1]
+            lo = max(current_s, segment_start)
+            hi = min(max_s, segment_end)
+            if hi <= lo:
+                continue
+            ax, ay, _, _ = self.generator._path_at_distance(lo)
+            bx, by, _, _ = self.generator._path_at_distance(hi)
+            vx, vy = bx - ax, by - ay
+            denom = vx * vx + vy * vy
+            fraction = 0.0 if denom <= 1e-12 else (
+                (robot_x - ax) * vx + (robot_y - ay) * vy
+            ) / denom
+            fraction = max(0.0, min(1.0, fraction))
+            px, py = ax + fraction * vx, ay + fraction * vy
+            distance = math.hypot(robot_x - px, robot_y - py)
+            if distance < best_distance:
+                best_distance = distance
+                best_s = lo + fraction * (hi - lo)
+
+        if best_distance == float("inf"):
+            best_s = min(self.generator.length, current_s + 0.20)
+        return min(self.generator.length, best_s + 0.12)
+
+    def begin_recovery(self, now, position_error, heading_error):
+        self.recovery_attempts += 1
+        maximum = int(self.get_parameter("recovery_max_attempts").value)
+        if self.recovery_attempts > maximum:
+            self.started = False
+            self.finished = True
+            self.phase = "idle"
+            self.command_v = 0.0
+            self.command_w = 0.0
+            self.publish_velocity(0.0, 0.0)
+            if self.logger is not None:
+                self.logger.close()
+                self.logger = None
+            self.get_logger().error(
+                f"Recovery aborted after {maximum} attempts; "
+                "the robot could not safely reacquire the reference path."
+            )
+            return False
+
+        self.clear_physical_disturbance()
+        self.recovery_target_distance = self.find_recovery_target()
+        self.recovery_start_time = now
+        self.phase = "recovery"
+        self.command_v = 0.0
+        self.command_w = 0.0
+        self.get_logger().warning(
+            f"TRACKING -> RECOVERY #{self.recovery_attempts}: "
+            f"position_error={position_error:.3f} m, "
+            f"heading_error={heading_error:.3f} rad, "
+            f"target_s={self.recovery_target_distance:.3f} m. "
+            "Reference clock paused."
+        )
+        return True
+
+    def run_recovery(self, now):
+        elapsed_recovery = (now - self.recovery_start_time).nanoseconds * 1e-9
+        timeout = float(self.get_parameter("recovery_timeout").value)
+        if elapsed_recovery > timeout:
+            self.started = False
+            self.finished = True
+            self.phase = "idle"
+            self.command_v = 0.0
+            self.command_w = 0.0
+            self.publish_velocity(0.0, 0.0)
+            if self.logger is not None:
+                self.logger.close()
+                self.logger = None
+            self.get_logger().error(
+                f"Recovery timeout after {timeout:.1f} s; robot stopped safely."
+            )
+            return
+
+        target_x, target_y, target_heading = self.path_pose_at_distance(
+            self.recovery_target_distance
+        )
+        dx, dy = target_x - self.state.x, target_y - self.state.y
+        distance = math.hypot(dx, dy)
+        position_tolerance = float(
+            self.get_parameter("recovery_position_tolerance").value
+        )
+        if distance > position_tolerance:
+            desired_heading = math.atan2(dy, dx)
+        else:
+            desired_heading = target_heading
+        heading_error = wrap_angle(desired_heading - self.state.theta)
+
+        if distance > position_tolerance:
+            max_v = min(0.10, float(self.get_parameter("max_linear_speed").value))
+            self.command_v = min(max_v, 0.35 * distance) * max(
+                0.0, math.cos(heading_error)
+            )
+            if abs(heading_error) > 0.50:
+                self.command_v = 0.0
+            self.command_w = self.clamp(1.8 * heading_error, 0.65)
+        else:
+            self.command_v = 0.0
+            self.command_w = self.clamp(1.4 * heading_error, 0.45)
+
+        self.publish_velocity(self.command_v, self.command_w)
+
+        ref_dx, ref_dy = self.state.x - target_x, self.state.y - target_y
+        c, sn = math.cos(target_heading), math.sin(target_heading)
+        x_error = c * ref_dx + sn * ref_dy
+        y_error = -sn * ref_dx + c * ref_dy
+        theta_error = wrap_angle(self.state.theta - target_heading)
+        position_error = math.hypot(self.state.x - reference.x, self.state.y - reference.y)
+        heading_error = abs(wrap_angle(self.state.theta - reference.theta))
+        trigger_position = float(self.get_parameter("recovery_trigger_position").value)
+        trigger_heading = float(self.get_parameter("recovery_trigger_heading").value)
+        if (position_error >= trigger_position or heading_error >= trigger_heading):
+            if self.begin_recovery(now, position_error, heading_error):
+                self.run_recovery(now)
+            return
+
+        reference_msg = PoseStamped()
+        reference_msg.header.stamp = now.to_msg()
+        reference_msg.header.frame_id = "odom"
+        reference_msg.pose.position.x = target_x
+        reference_msg.pose.position.y = target_y
+        reference_msg.pose.orientation.z = math.sin(target_heading / 2.0)
+        reference_msg.pose.orientation.w = math.cos(target_heading / 2.0)
+        self.reference_publisher.publish(reference_msg)
+
+        if self.logger is not None:
+            self.logger.write(
+                time_s=self.trajectory_time, phase="recovery",
+                recovery_attempt=self.recovery_attempts,
+                trajectory_progress_s=self.generator._distance_at_time(self.trajectory_time),
+                disturbance_active=0, disturbance_force_x=0.0,
+                disturbance_force_y=0.0, disturbance_force_z=0.0,
+                disturbance_torque_x=0.0, disturbance_torque_y=0.0,
+                disturbance_torque_z=0.0,
+                actual_linear_velocity=self.state.linear_velocity,
+                actual_angular_velocity=self.state.angular_velocity,
+                disturbance_service_success=int(self.disturbance_service_success),
+                nominal_command_v=self.command_v, nominal_command_omega=self.command_w,
+                trajectory=self.trajectory_name,
+                reference_x=target_x, reference_y=target_y,
+                reference_theta=target_heading,
+                actual_x=self.state.x, actual_y=self.state.y,
+                actual_theta=self.state.theta, x_error=x_error,
+                y_error=y_error, theta_error=theta_error,
+                s1=0.0, s2=0.0, d1=0.0, d2=0.0,
+                k1=0.0, k2=0.0, u1=0.0, u2=0.0,
+                reference_v=0.0, reference_omega=0.0,
+                command_v=self.command_v, command_omega=self.command_w,
+            )
+
+        if (distance <= position_tolerance
+                and abs(wrap_angle(target_heading - self.state.theta)) <=
+                    float(self.get_parameter("recovery_heading_tolerance").value)
+                and abs(self.state.linear_velocity) < 0.05
+                and abs(self.state.angular_velocity) < 0.10):
+            self.trajectory_time = self.time_at_distance(self.recovery_target_distance)
+            self.phase = "tracking"
+            self.recovery_target_distance = None
+            self.recovery_start_time = None
+            self.command_v = 0.0
+            self.command_w = 0.0
+            self.last_control_time = now
+            self.get_logger().info(
+                f"RECOVERY -> TRACKING: reference reacquired at "
+                f"path distance {self.generator._distance_at_time(self.trajectory_time):.3f} m. "
+                "SMC tracking resumed."
+            )
+
     def control_callback(self):
         if self.state is None:
             self.publish_velocity(0.0, 0.0)
@@ -320,6 +535,10 @@ class SMCControllerNode(Node):
             return
         dt = min(dt, 0.1)
         self.last_control_time = now
+
+        if self.phase == "recovery":
+            self.run_recovery(now)
+            return
 
         if self.phase == "acquiring":
             dx = self.origin[0] - self.state.x
@@ -352,7 +571,8 @@ class SMCControllerNode(Node):
 
             return
 
-        elapsed = (now - self.start_time).nanoseconds * 1e-9
+        self.trajectory_time += dt
+        elapsed = self.trajectory_time
         trajectory_finished = elapsed >= self.generator.duration
         if trajectory_finished:
             final_elapsed = self.generator.duration
@@ -502,7 +722,10 @@ class SMCControllerNode(Node):
         disturbance_torque_z = float(self.get_parameter("disturbance_torque_z").value) if disturbance_active else 0.0
 
         self.logger.write(
-            time_s=elapsed, disturbance_active=disturbance_active,
+            time_s=elapsed, phase="tracking",
+            recovery_attempt=self.recovery_attempts,
+            trajectory_progress_s=self.generator._distance_at_time(elapsed),
+            disturbance_active=disturbance_active,
             disturbance_force_x=disturbance_force_x,
             disturbance_force_y=disturbance_force_y,
             disturbance_force_z=disturbance_force_z,
