@@ -29,6 +29,11 @@ smc_controller:
     disturbance_torque_z: 0.12
     recovery_tolerance: 0.05
     recovery_heading_tolerance: 0.10
+    recovery_trigger_position: 0.08
+    recovery_trigger_heading: 0.38
+    recovery_target_lookahead: 1.50
+    recovery_position_tolerance: 0.08
+    recovery_max_attempts: 4
     recovery_timeout: 15.0
     odom_timeout: 0.50
     results_dir: results
