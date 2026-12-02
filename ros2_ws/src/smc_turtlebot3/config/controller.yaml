@@ -31,9 +31,7 @@ smc_controller:
     recovery_heading_tolerance: 0.10
     recovery_trigger_position: 0.14
     recovery_trigger_heading: 0.65
-    recovery_target_lookahead: 2.00
     recovery_position_tolerance: 0.03
-    recovery_max_attempts: 8
     recovery_timeout: 25.0
     odom_timeout: 0.50
     results_dir: results
