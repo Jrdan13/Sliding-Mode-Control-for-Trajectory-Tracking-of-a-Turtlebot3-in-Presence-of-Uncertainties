@@ -96,6 +96,7 @@ class SMCControllerNode(Node):
         self.recovery_start_time = None
         self.recovery_attempts = 0
         self.recovery_stable_since = None
+        self.odom_stale = False
         self.start_time = None
         self.last_control_time = None
         self.started = False
@@ -162,6 +163,7 @@ class SMCControllerNode(Node):
         self.recovery_start_time = None
         self.recovery_attempts = 0
         self.recovery_stable_since = None
+        self.odom_stale = False
         self.last_control_time = self.get_clock().now()
         self.started = True
         self.finished = False
@@ -336,25 +338,36 @@ class SMCControllerNode(Node):
         return 0.5 * (low + high)
 
     def find_recovery_target(self):
+        """Project the robot onto the correct forward branch of the path.
+
+        The search covers the remaining path, not only a short fixed window.
+        Distance, tangent-heading agreement and progress continuity disambiguate
+        self-intersections such as the figure-eight crossing.
+        """
         current_s = self.generator._distance_at_time(self.trajectory_time)
-        lookahead = float(self.get_parameter("recovery_target_lookahead").value)
-        max_s = min(self.generator.length, current_s + max(0.25, lookahead))
+        search_start = max(0.0, current_s - 0.60)
+        search_end = self.generator.length
+
         x0, y0, yaw0 = self.origin
         dx = self.state.x - x0
         dy = self.state.y - y0
         c, sn = math.cos(yaw0), math.sin(yaw0)
         robot_x = c * dx + sn * dy
         robot_y = -sn * dx + c * dy
+        robot_heading = wrap_angle(self.state.theta - yaw0)
 
+        best_score = float("inf")
+        best_s = min(self.generator.length, current_s + 0.20)
         best_distance = float("inf")
-        best_s = current_s
+
         for index in range(len(self.generator.points) - 1):
             segment_start = self.generator.distance[index]
             segment_end = self.generator.distance[index + 1]
-            lo = max(current_s, segment_start)
-            hi = min(max_s, segment_end)
+            lo = max(search_start, segment_start)
+            hi = min(search_end, segment_end)
             if hi <= lo:
                 continue
+
             ax, ay, _, _ = self.generator._path_at_distance(lo)
             bx, by, _, _ = self.generator._path_at_distance(hi)
             vx, vy = bx - ax, by - ay
@@ -364,34 +377,38 @@ class SMCControllerNode(Node):
             ) / denom
             fraction = max(0.0, min(1.0, fraction))
             px, py = ax + fraction * vx, ay + fraction * vy
+            candidate_s = lo + fraction * (hi - lo)
             distance = math.hypot(robot_x - px, robot_y - py)
-            if distance < best_distance:
-                best_distance = distance
-                best_s = lo + fraction * (hi - lo)
+            _, _, tangent_heading, _ = self.generator._path_at_distance(candidate_s)
+            heading_error = abs(wrap_angle(robot_heading - tangent_heading))
+            progress_error = abs(candidate_s - current_s)
 
-        if best_distance == float("inf"):
+            # Heading is especially useful at the figure-eight crossing;
+            # progress continuity prevents jumping to a distant loop branch.
+            score = distance + 0.25 * heading_error + 0.025 * progress_error
+            if score < best_score:
+                best_score = score
+                best_s = candidate_s
+                best_distance = distance
+
+        if not math.isfinite(best_score):
+            self.get_logger().warning(
+                "Path projection failed; selecting a conservative forward recovery point."
+            )
             best_s = min(self.generator.length, current_s + 0.20)
-        return min(self.generator.length, best_s + 0.35)
+
+        # Aim slightly ahead of the projection so the robot rejoins in the
+        # direction of travel rather than stopping at an arbitrary path point.
+        target_offset = 0.25 if best_s < self.generator.length - 0.25 else 0.0
+        target_s = min(self.generator.length, best_s + target_offset)
+        self.get_logger().info(
+            f"Recovery projection: lateral_distance={best_distance:.3f} m, "
+            f"projected_s={best_s:.3f} m, target_s={target_s:.3f} m."
+        )
+        return target_s
 
     def begin_recovery(self, now, position_error, heading_error):
         self.recovery_attempts += 1
-        maximum = int(self.get_parameter("recovery_max_attempts").value)
-        if self.recovery_attempts > maximum:
-            self.started = False
-            self.finished = True
-            self.phase = "idle"
-            self.command_v = 0.0
-            self.command_w = 0.0
-            self.publish_velocity(0.0, 0.0)
-            if self.logger is not None:
-                self.logger.close()
-                self.logger = None
-            self.get_logger().error(
-                f"Recovery aborted after {maximum} attempts; "
-                "the robot could not safely reacquire the reference path."
-            )
-            return False
-
         self.clear_physical_disturbance()
         self.recovery_target_distance = self.find_recovery_target()
         self.recovery_start_time = now
@@ -399,12 +416,13 @@ class SMCControllerNode(Node):
         self.phase = "recovery"
         self.command_v = 0.0
         self.command_w = 0.0
+        self.publish_velocity(0.0, 0.0)
         self.get_logger().warning(
             f"TRACKING -> RECOVERY #{self.recovery_attempts}: "
             f"position_error={position_error:.3f} m, "
             f"heading_error={heading_error:.3f} rad, "
             f"target_s={self.recovery_target_distance:.3f} m. "
-            "Reference clock paused."
+            "Reference clock paused; global path projection enabled."
         )
         return True
 
@@ -412,17 +430,18 @@ class SMCControllerNode(Node):
         elapsed_recovery = (now - self.recovery_start_time).nanoseconds * 1e-9
         timeout = float(self.get_parameter("recovery_timeout").value)
         if elapsed_recovery > timeout:
-            self.started = False
-            self.finished = True
-            self.phase = "idle"
+            # Do not abandon the experiment after one unsuccessful approach.
+            # Re-project from the robot's current pose and try a fresh path
+            # target while keeping the reference clock frozen.
+            self.recovery_target_distance = self.find_recovery_target()
+            self.recovery_start_time = now
+            self.recovery_stable_since = None
             self.command_v = 0.0
             self.command_w = 0.0
             self.publish_velocity(0.0, 0.0)
-            if self.logger is not None:
-                self.logger.close()
-                self.logger = None
-            self.get_logger().error(
-                f"Recovery timeout after {timeout:.1f} s; robot stopped safely."
+            self.get_logger().warning(
+                f"Recovery approach exceeded {timeout:.1f} s; "
+                f"replanning toward path distance {self.recovery_target_distance:.3f} m."
             )
             return
 
@@ -522,12 +541,27 @@ class SMCControllerNode(Node):
         # This prevents TRACKING/RECOVERY chatter at the same position threshold.
         if recovery_ready and stable_duration >= 0.50:
             self.trajectory_time = self.time_at_distance(self.recovery_target_distance)
+            resume_reference = self.reference_at(self.trajectory_time)
             self.phase = "tracking"
             self.recovery_target_distance = None
             self.recovery_start_time = None
             self.recovery_stable_since = None
-            self.command_v = 0.0
-            self.command_w = 0.0
+
+            # Bumpless transfer: initialize the velocity adapter at the
+            # reference feedforward instead of zero. Otherwise the reference
+            # clock moves away while the robot is stationary after reacquisition.
+            if self.trajectory_time >= self.generator.duration - 1e-3:
+                self.command_v = 0.0
+                self.command_w = 0.0
+            else:
+                self.command_v = self.clamp(
+                    resume_reference.linear_velocity,
+                    float(self.get_parameter("max_linear_speed").value),
+                )
+                self.command_w = self.clamp(
+                    resume_reference.angular_velocity,
+                    float(self.get_parameter("max_angular_speed").value),
+                )
             self.last_control_time = now
             self.get_logger().info(
                 f"RECOVERY -> TRACKING: reference reacquired and settled at "
@@ -542,12 +576,47 @@ class SMCControllerNode(Node):
         if not self.started or self.finished:
             self.publish_velocity(0.0, 0.0)
             return
-        if self.last_odom_wall is None or time.monotonic() - self.last_odom_wall > float(self.get_parameter("odom_timeout").value):
+        odom_timed_out = (
+            self.last_odom_wall is None
+            or time.monotonic() - self.last_odom_wall
+                > float(self.get_parameter("odom_timeout").value)
+        )
+        if odom_timed_out:
+            if not self.odom_stale:
+                self.get_logger().error(
+                    "Odometry timeout; commanding zero velocity until feedback returns."
+                )
+            self.odom_stale = True
+            self.command_v = 0.0
+            self.command_w = 0.0
             self.publish_velocity(0.0, 0.0)
-            self.get_logger().error("Odometry timeout; stopping robot.")
             return
 
         now = self.get_clock().now()
+        if self.odom_stale:
+            self.odom_stale = False
+            self.last_control_time = now
+            if self.phase == "tracking":
+                recovery_reference = self.reference_at(
+                    min(self.trajectory_time, self.generator.duration)
+                )
+                position_error = math.hypot(
+                    self.state.x - recovery_reference.x,
+                    self.state.y - recovery_reference.y,
+                )
+                heading_error = abs(wrap_angle(
+                    self.state.theta - recovery_reference.theta
+                ))
+                self.begin_recovery(now, position_error, heading_error)
+                self.run_recovery(now)
+                return
+            if self.phase == "recovery":
+                self.recovery_start_time = now
+                self.recovery_stable_since = None
+                self.command_v = 0.0
+                self.command_w = 0.0
+                return
+
         dt = (now - self.last_control_time).nanoseconds * 1e-9
         if dt <= 0.0:
             return
@@ -808,10 +877,17 @@ class SMCControllerNode(Node):
         # The experiment ends after the final reference point is reached.
 
     def destroy_node(self):
-        self.clear_physical_disturbance()
-        self.publish_velocity(0.0, 0.0)
+        # Shutdown may already have invalidated the ROS context (Ctrl+C).
+        # Cleanup must not publish through a destroyed publisher/context.
+        try:
+            if rclpy.ok():
+                self.clear_physical_disturbance()
+                self.publish_velocity(0.0, 0.0)
+        except Exception as exc:
+            self.get_logger().debug(f"Shutdown cleanup skipped: {exc}")
         if self.logger is not None:
             self.logger.close()
+            self.logger = None
         super().destroy_node()
 
 
