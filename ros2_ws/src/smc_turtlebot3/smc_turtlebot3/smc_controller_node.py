@@ -345,7 +345,7 @@ class SMCControllerNode(Node):
         self-intersections such as the figure-eight crossing.
         """
         current_s = self.generator._distance_at_time(self.trajectory_time)
-        search_start = max(0.0, current_s - 0.60)
+        search_start = max(0.0, current_s - 1.50)
         search_end = self.generator.length
 
         x0, y0, yaw0 = self.origin
