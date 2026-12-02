@@ -96,6 +96,8 @@ class SMCControllerNode(Node):
         self.recovery_start_time = None
         self.recovery_attempts = 0
         self.recovery_stable_since = None
+        self.resume_tracking_since = None
+        self.resume_tracking_stable_since = None
         self.odom_stale = False
         self.start_time = None
         self.last_control_time = None
@@ -163,6 +165,8 @@ class SMCControllerNode(Node):
         self.recovery_start_time = None
         self.recovery_attempts = 0
         self.recovery_stable_since = None
+        self.resume_tracking_since = None
+        self.resume_tracking_stable_since = None
         self.odom_stale = False
         self.last_control_time = self.get_clock().now()
         self.started = True
@@ -413,6 +417,8 @@ class SMCControllerNode(Node):
         self.recovery_target_distance = self.find_recovery_target()
         self.recovery_start_time = now
         self.recovery_stable_since = None
+        self.resume_tracking_since = None
+        self.resume_tracking_stable_since = None
         self.phase = "recovery"
         self.command_v = 0.0
         self.command_w = 0.0
@@ -546,10 +552,13 @@ class SMCControllerNode(Node):
             self.recovery_target_distance = None
             self.recovery_start_time = None
             self.recovery_stable_since = None
+            self.resume_tracking_since = now
+            self.resume_tracking_stable_since = None
 
             # Bumpless transfer: initialize the velocity adapter at the
-            # reference feedforward instead of zero. Otherwise the reference
-            # clock moves away while the robot is stationary after reacquisition.
+            # reference feedforward instead of zero. The reference clock will
+            # be synchronized to measured forward speed until the robot has
+            # settled into the resumed motion.
             if self.trajectory_time >= self.generator.duration - 1e-3:
                 self.command_v = 0.0
                 self.command_w = 0.0
@@ -658,7 +667,54 @@ class SMCControllerNode(Node):
 
             return
 
-        self.trajectory_time += dt
+        # After recovery, synchronize reference progress with measured
+        # forward motion. This prevents the path clock from running away while
+        # the Gazebo velocity loop accelerates from a stationary reacquisition.
+        progress_scale = 1.0
+        if self.resume_tracking_since is not None:
+            resume_elapsed = (now - self.resume_tracking_since).nanoseconds * 1e-9
+            resume_reference = self.reference_at(self.trajectory_time)
+            target_speed = abs(resume_reference.linear_velocity)
+            if target_speed > 0.04:
+                progress_scale = max(
+                    0.0, min(1.0, self.state.linear_velocity / target_speed)
+                )
+            else:
+                progress_scale = 1.0
+
+            if progress_scale >= 0.85:
+                if self.resume_tracking_stable_since is None:
+                    self.resume_tracking_stable_since = now
+                stable_resume = (
+                    now - self.resume_tracking_stable_since
+                ).nanoseconds * 1e-9
+                if stable_resume >= 0.35:
+                    self.resume_tracking_since = None
+                    self.resume_tracking_stable_since = None
+                    progress_scale = 1.0
+                    self.get_logger().info(
+                        "Recovery handoff complete: measured speed synchronized with reference."
+                    )
+            else:
+                self.resume_tracking_stable_since = None
+
+            if self.resume_tracking_since is not None and resume_elapsed > 8.0:
+                reference = self.reference_at(self.trajectory_time)
+                position_error = math.hypot(
+                    self.state.x - reference.x, self.state.y - reference.y
+                )
+                heading_error = abs(wrap_angle(
+                    self.state.theta - reference.theta
+                ))
+                self.get_logger().warning(
+                    "Post-recovery motion did not synchronize within 8.0 s; "
+                    "re-entering path recovery."
+                )
+                self.begin_recovery(now, position_error, heading_error)
+                self.run_recovery(now)
+                return
+
+        self.trajectory_time += dt * progress_scale
         elapsed = self.trajectory_time
         trajectory_finished = elapsed >= self.generator.duration
         if trajectory_finished:
