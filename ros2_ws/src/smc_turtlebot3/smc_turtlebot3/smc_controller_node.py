@@ -359,6 +359,8 @@ class SMCControllerNode(Node):
         robot_x = c * dx + sn * dy
         robot_y = -sn * dx + c * dy
         robot_heading = wrap_angle(self.state.theta - yaw0)
+        expected_reference = self.reference_at(self.trajectory_time)
+        expected_heading = wrap_angle(expected_reference.theta - yaw0)
 
         best_score = float("inf")
         best_s = min(self.generator.length, current_s + 0.20)
@@ -384,12 +386,19 @@ class SMCControllerNode(Node):
             candidate_s = lo + fraction * (hi - lo)
             distance = math.hypot(robot_x - px, robot_y - py)
             _, _, tangent_heading, _ = self.generator._path_at_distance(candidate_s)
-            heading_error = abs(wrap_angle(robot_heading - tangent_heading))
+            robot_heading_error = abs(wrap_angle(robot_heading - tangent_heading))
+            reference_heading_error = abs(wrap_angle(expected_heading - tangent_heading))
             progress_error = abs(candidate_s - current_s)
 
-            # Heading is especially useful at the figure-eight crossing;
-            # progress continuity prevents jumping to a distant loop branch.
-            score = distance + 0.25 * heading_error + 0.025 * progress_error
+            # Use the paused reference heading as the primary branch cue:
+            # the robot heading itself may have been changed by the collision.
+            # Progress continuity also prevents jumping across the figure-eight.
+            score = (
+                distance
+                + 0.12 * progress_error
+                + 0.18 * reference_heading_error
+                + 0.04 * robot_heading_error
+            )
             if score < best_score:
                 best_score = score
                 best_s = candidate_s
