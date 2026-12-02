@@ -749,6 +749,19 @@ class SMCControllerNode(Node):
         else:
             reference = self.reference_at(elapsed)
 
+        if not trajectory_finished and self.resume_tracking_since is not None:
+            # Apply the same time scaling to reference derivatives as to the
+            # path clock, so the SMC sees a dynamically consistent reference.
+            reference = ReferenceState(
+                x=reference.x,
+                y=reference.y,
+                theta=reference.theta,
+                linear_velocity=reference.linear_velocity * progress_scale,
+                angular_velocity=reference.angular_velocity * progress_scale,
+                linear_acceleration=reference.linear_acceleration * progress_scale * progress_scale,
+                angular_acceleration=reference.angular_acceleration * progress_scale * progress_scale,
+            )
+
         position_error = math.hypot(self.state.x - reference.x, self.state.y - reference.y)
         heading_error = abs(wrap_angle(self.state.theta - reference.theta))
         trigger_position = float(self.get_parameter("recovery_trigger_position").value)
