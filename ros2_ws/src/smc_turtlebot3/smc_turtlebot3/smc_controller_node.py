@@ -50,8 +50,8 @@ class SMCControllerNode(Node):
             "disturbance_torque_z": 0.12,
             "recovery_tolerance": 0.05, "recovery_heading_tolerance": 0.10,
             "recovery_trigger_position": 0.14, "recovery_trigger_heading": 0.65,
-            "recovery_target_lookahead": 2.00, "recovery_position_tolerance": 0.03,
-            "recovery_max_attempts": 8, "recovery_timeout": 25.0,
+            "recovery_position_tolerance": 0.03,
+            "recovery_timeout": 25.0,
         }
         for name, value in defaults.items():
             self.declare_parameter(name, value)
@@ -883,8 +883,8 @@ class SMCControllerNode(Node):
             if rclpy.ok():
                 self.clear_physical_disturbance()
                 self.publish_velocity(0.0, 0.0)
-        except Exception as exc:
-            self.get_logger().debug(f"Shutdown cleanup skipped: {exc}")
+        except Exception:
+            pass
         if self.logger is not None:
             self.logger.close()
             self.logger = None
