@@ -49,9 +49,9 @@ class SMCControllerNode(Node):
             "disturbance_torque_x": 0.0, "disturbance_torque_y": 0.0,
             "disturbance_torque_z": 0.12,
             "recovery_tolerance": 0.05, "recovery_heading_tolerance": 0.10,
-            "recovery_trigger_position": 0.08, "recovery_trigger_heading": 0.38,
-            "recovery_target_lookahead": 1.50, "recovery_position_tolerance": 0.08,
-            "recovery_max_attempts": 4, "recovery_timeout": 15.0,
+            "recovery_trigger_position": 0.14, "recovery_trigger_heading": 0.65,
+            "recovery_target_lookahead": 2.00, "recovery_position_tolerance": 0.03,
+            "recovery_max_attempts": 8, "recovery_timeout": 25.0,
         }
         for name, value in defaults.items():
             self.declare_parameter(name, value)
@@ -95,6 +95,7 @@ class SMCControllerNode(Node):
         self.recovery_target_distance = None
         self.recovery_start_time = None
         self.recovery_attempts = 0
+        self.recovery_stable_since = None
         self.start_time = None
         self.last_control_time = None
         self.started = False
@@ -160,6 +161,7 @@ class SMCControllerNode(Node):
         self.recovery_target_distance = None
         self.recovery_start_time = None
         self.recovery_attempts = 0
+        self.recovery_stable_since = None
         self.last_control_time = self.get_clock().now()
         self.started = True
         self.finished = False
@@ -369,7 +371,7 @@ class SMCControllerNode(Node):
 
         if best_distance == float("inf"):
             best_s = min(self.generator.length, current_s + 0.20)
-        return min(self.generator.length, best_s + 0.12)
+        return min(self.generator.length, best_s + 0.35)
 
     def begin_recovery(self, now, position_error, heading_error):
         self.recovery_attempts += 1
@@ -393,6 +395,7 @@ class SMCControllerNode(Node):
         self.clear_physical_disturbance()
         self.recovery_target_distance = self.find_recovery_target()
         self.recovery_start_time = now
+        self.recovery_stable_since = None
         self.phase = "recovery"
         self.command_v = 0.0
         self.command_w = 0.0
@@ -500,20 +503,34 @@ class SMCControllerNode(Node):
                 command_v=self.command_v, command_omega=self.command_w,
             )
 
-        if (distance <= position_tolerance
-                and abs(wrap_angle(target_heading - self.state.theta)) <=
-                    float(self.get_parameter("recovery_heading_tolerance").value)
-                and abs(self.state.linear_velocity) < 0.05
-                and abs(self.state.angular_velocity) < 0.10):
+        recovery_ready = (
+            distance <= position_tolerance
+            and abs(wrap_angle(target_heading - self.state.theta)) <=
+                float(self.get_parameter("recovery_heading_tolerance").value)
+            and abs(self.state.linear_velocity) < 0.035
+            and abs(self.state.angular_velocity) < 0.07
+        )
+        if recovery_ready:
+            if self.recovery_stable_since is None:
+                self.recovery_stable_since = now
+            stable_duration = (now - self.recovery_stable_since).nanoseconds * 1e-9
+        else:
+            self.recovery_stable_since = None
+            stable_duration = 0.0
+
+        # Require a settled pose for several consecutive control cycles.
+        # This prevents TRACKING/RECOVERY chatter at the same position threshold.
+        if recovery_ready and stable_duration >= 0.50:
             self.trajectory_time = self.time_at_distance(self.recovery_target_distance)
             self.phase = "tracking"
             self.recovery_target_distance = None
             self.recovery_start_time = None
+            self.recovery_stable_since = None
             self.command_v = 0.0
             self.command_w = 0.0
             self.last_control_time = now
             self.get_logger().info(
-                f"RECOVERY -> TRACKING: reference reacquired at "
+                f"RECOVERY -> TRACKING: reference reacquired and settled at "
                 f"path distance {self.generator._distance_at_time(self.trajectory_time):.3f} m. "
                 "SMC tracking resumed."
             )
