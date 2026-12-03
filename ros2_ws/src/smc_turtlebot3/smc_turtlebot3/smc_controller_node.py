@@ -9,9 +9,17 @@ import math
 import time
 
 import rclpy
-from geometry_msgs.msg import Point, PoseStamped, Twist, Wrench
-from gazebo_msgs.srv import ApplyLinkWrench, LinkRequest
+from geometry_msgs.msg import PoseStamped, Twist
 from std_srvs.srv import Trigger
+
+try:
+    from geometry_msgs.msg import Point, Wrench
+    from gazebo_msgs.srv import ApplyLinkWrench, LinkRequest
+except ImportError:
+    Point = None
+    Wrench = None
+    ApplyLinkWrench = None
+    LinkRequest = None
 from nav_msgs.msg import Odometry, Path
 from rclpy.node import Node
 
@@ -41,6 +49,7 @@ class SMCControllerNode(Node):
             "max_linear_speed": 0.22, "max_angular_speed": 1.5,
             "max_linear_acceleration": 0.60, "max_angular_acceleration": 3.0,
             "odom_timeout": 0.50, "results_dir": "results",
+            "enable_gazebo_disturbance": True,
             "disturbance_start": 10.0, "disturbance_duration": 0.75,
             "disturbance_model_name": "burger",
             "disturbance_link_name": "base_link",
@@ -109,8 +118,23 @@ class SMCControllerNode(Node):
         self.last_log_second = -1
         self.start_service = self.create_service(Trigger, "/smc/start", self.start_experiment)
         self.stop_service = self.create_service(Trigger, "/smc/stop", self.stop_experiment)
-        self.apply_wrench_client = self.create_client(ApplyLinkWrench, "/apply_link_wrench")
-        self.clear_wrenches_client = self.create_client(LinkRequest, "/clear_link_wrenches")
+        self.enable_gazebo_disturbance = bool(
+            self.get_parameter("enable_gazebo_disturbance").value
+        )
+        self.apply_wrench_client = None
+        self.clear_wrenches_client = None
+        if self.enable_gazebo_disturbance:
+            if ApplyLinkWrench is None or LinkRequest is None:
+                raise RuntimeError(
+                    "Gazebo disturbance is enabled but gazebo_msgs is unavailable. "
+                    "Disable enable_gazebo_disturbance on real hardware."
+                )
+            self.apply_wrench_client = self.create_client(
+                ApplyLinkWrench, "/apply_link_wrench"
+            )
+            self.clear_wrenches_client = self.create_client(
+                LinkRequest, "/clear_link_wrenches"
+            )
         self.disturbance_triggered = False
         self.disturbance_pending = False
         self.disturbance_applied = False
@@ -218,6 +242,8 @@ class SMCControllerNode(Node):
         return response
 
     def trigger_physical_disturbance(self, elapsed):
+        if not self.enable_gazebo_disturbance:
+            return
         if self.disturbance_triggered:
             return
         self.disturbance_triggered = True
@@ -278,6 +304,8 @@ class SMCControllerNode(Node):
             self.get_logger().error(f"Gazebo wrench service call failed: {exc}")
 
     def clear_physical_disturbance(self):
+        if not self.enable_gazebo_disturbance:
+            return
         if not self.disturbance_applied or self.disturbance_clear_requested:
             return
         if not self.clear_wrenches_client.service_is_ready():
@@ -873,7 +901,9 @@ class SMCControllerNode(Node):
         )
         disturbance_start = float(self.get_parameter("disturbance_start").value)
         disturbance_duration = float(self.get_parameter("disturbance_duration").value)
-        if elapsed >= disturbance_start and not self.disturbance_triggered:
+        if (self.enable_gazebo_disturbance
+                and elapsed >= disturbance_start
+                and not self.disturbance_triggered):
             self.trigger_physical_disturbance(elapsed)
         if (self.disturbance_applied and self.disturbance_start_elapsed is not None
                 and elapsed >= self.disturbance_start_elapsed + disturbance_duration):
