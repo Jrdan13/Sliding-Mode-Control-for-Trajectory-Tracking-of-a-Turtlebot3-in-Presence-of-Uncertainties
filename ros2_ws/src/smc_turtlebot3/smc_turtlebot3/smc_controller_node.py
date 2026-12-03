@@ -50,7 +50,7 @@ class SMCControllerNode(Node):
             "max_linear_speed": 0.22, "max_angular_speed": 1.5,
             "max_linear_acceleration": 0.60, "max_angular_acceleration": 3.0,
             "odom_timeout": 0.50, "results_dir": "results",
-            "enable_gazebo_disturbance": True,
+            "enable_gazebo_disturbance": False,
             "manual_disturbance_marker_duration": 5.0,
             "disturbance_start": 10.0, "disturbance_duration": 0.75,
             "disturbance_model_name": "burger",
@@ -305,10 +305,10 @@ class SMCControllerNode(Node):
         request.duration.nanosec = int((duration - int(duration)) * 1e9)
         self.disturbance_pending = True
         self.get_logger().info(
-            f"Applying Gazebo body-frame wrench to {request.link_name}: "
+            f"Applying Gazebo world-frame wrench to {request.link_name}: "
             f"Fx={request.wrench.force.x:.3f} N, Fy={request.wrench.force.y:.3f} N, "
             f"Fz={request.wrench.force.z:.3f} N, "
-            f"Tz={request.wrench.torque.z:.3f} Nm in world frame for {duration:.2f} s."
+            f"Tz={request.wrench.torque.z:.3f} Nm for {duration:.2f} s."
         )
         future = self.apply_wrench_client.call_async(request)
         future.add_done_callback(self.on_wrench_applied)
