@@ -50,6 +50,7 @@ class SMCControllerNode(Node):
             "max_linear_acceleration": 0.60, "max_angular_acceleration": 3.0,
             "odom_timeout": 0.50, "results_dir": "results",
             "enable_gazebo_disturbance": True,
+            "manual_disturbance_marker_duration": 5.0,
             "disturbance_start": 10.0, "disturbance_duration": 0.75,
             "disturbance_model_name": "burger",
             "disturbance_link_name": "base_link",
@@ -118,6 +119,11 @@ class SMCControllerNode(Node):
         self.last_log_second = -1
         self.start_service = self.create_service(Trigger, "/smc/start", self.start_experiment)
         self.stop_service = self.create_service(Trigger, "/smc/stop", self.stop_experiment)
+        self.mark_disturbance_service = self.create_service(
+            Trigger, "/smc/mark_disturbance", self.mark_manual_disturbance
+        )
+        self.manual_disturbance_until = None
+        self.manual_disturbance_count = 0
         self.enable_gazebo_disturbance = bool(
             self.get_parameter("enable_gazebo_disturbance").value
         )
@@ -202,6 +208,8 @@ class SMCControllerNode(Node):
         self.disturbance_clear_requested = False
         self.disturbance_service_success = False
         self.disturbance_start_elapsed = None
+        self.manual_disturbance_until = None
+        self.manual_disturbance_count = 0
         self.command_v = 0.0
         self.command_w = 0.0
         self.logger = ExperimentLogger(self.trajectory_name, str(self.get_parameter("results_dir").value))
@@ -239,6 +247,24 @@ class SMCControllerNode(Node):
         response.success = True
         response.message = "Experiment stopped; zero velocity commanded."
         self.get_logger().info(response.message)
+        return response
+
+    def mark_manual_disturbance(self, request, response):
+        if not self.started or self.finished:
+            response.success = False
+            response.message = "No active experiment; start the trajectory before marking a disturbance."
+            return response
+        duration = float(
+            self.get_parameter("manual_disturbance_marker_duration").value
+        )
+        self.manual_disturbance_until = time.monotonic() + duration
+        self.manual_disturbance_count += 1
+        response.success = True
+        response.message = (
+            f"Manual physical disturbance #{self.manual_disturbance_count} marked "
+            f"for {duration:.1f} s. Force magnitude is not measured by the robot."
+        )
+        self.get_logger().warning(response.message)
         return response
 
     def trigger_physical_disturbance(self, elapsed):
@@ -545,7 +571,10 @@ class SMCControllerNode(Node):
                 time_s=self.trajectory_time, phase="recovery",
                 recovery_attempt=self.recovery_attempts,
                 trajectory_progress_s=self.generator._distance_at_time(self.trajectory_time),
-                disturbance_active=0, disturbance_force_x=0.0,
+                disturbance_active=int(
+                    self.manual_disturbance_until is not None
+                    and time.monotonic() <= self.manual_disturbance_until
+                ), disturbance_force_x=0.0,
                 disturbance_force_y=0.0, disturbance_force_z=0.0,
                 disturbance_torque_x=0.0, disturbance_torque_y=0.0,
                 disturbance_torque_z=0.0,
@@ -915,9 +944,11 @@ class SMCControllerNode(Node):
         applied_w = self.command_w
         self.publish_velocity(applied_v, applied_w)
         disturbance_active = int(
-            self.disturbance_applied and self.disturbance_start_elapsed is not None
-            and self.disturbance_start_elapsed <= elapsed
-            < self.disturbance_start_elapsed + disturbance_duration
+            (self.disturbance_applied and self.disturbance_start_elapsed is not None
+             and self.disturbance_start_elapsed <= elapsed
+             < self.disturbance_start_elapsed + disturbance_duration)
+            or (self.manual_disturbance_until is not None
+                and time.monotonic() <= self.manual_disturbance_until)
         )
         disturbance_force_x = float(self.get_parameter("disturbance_force_x").value) if disturbance_active else 0.0
         disturbance_force_y = float(self.get_parameter("disturbance_force_y").value) if disturbance_active else 0.0
