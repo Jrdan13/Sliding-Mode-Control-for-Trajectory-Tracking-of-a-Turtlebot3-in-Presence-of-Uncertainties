@@ -41,6 +41,7 @@ class SMCControllerNode(Node):
         defaults = {
             "odom_topic": "/odom", "cmd_vel_topic": "/cmd_vel",
             "trajectory": "figure_eight", "initial_x_error": 0.50,
+            "trajectory_speed_scale": 1.0,
             "control_rate": 30.0,
             "robot_mass": 1.145, "yaw_inertia": 0.0215,
             "wheel_radius": 0.033, "half_wheel_separation": 0.080,
@@ -89,7 +90,10 @@ class SMCControllerNode(Node):
         )
 
         self.trajectory_name = str(self.get_parameter("trajectory").value)
-        self.generator = PaperTrajectoryGenerator(self.trajectory_name)
+        self.generator = PaperTrajectoryGenerator(
+            self.trajectory_name,
+            speed_scale=float(self.get_parameter("trajectory_speed_scale").value),
+        )
         self.publisher = self.create_publisher(Twist, str(self.get_parameter("cmd_vel_topic").value), 10)
         self.reference_publisher = self.create_publisher(PoseStamped, "/smc/reference_pose", 10)
         self.reference_path_publisher = self.create_publisher(Path, "/smc/reference_path", 10)
