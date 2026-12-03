@@ -10,6 +10,7 @@ from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
+from launch_ros.parameter_descriptions import ParameterValue
 
 
 def generate_launch_description():
@@ -28,8 +29,8 @@ def generate_launch_description():
             {
                 "use_sim_time": False,
                 "trajectory": trajectory,
-                "initial_x_error": initial_error,
-                "trajectory_speed_scale": speed_scale,
+                "initial_x_error": ParameterValue(initial_error, value_type=float),
+                "trajectory_speed_scale": ParameterValue(speed_scale, value_type=float),
                 "enable_gazebo_disturbance": False,
             },
         ],
