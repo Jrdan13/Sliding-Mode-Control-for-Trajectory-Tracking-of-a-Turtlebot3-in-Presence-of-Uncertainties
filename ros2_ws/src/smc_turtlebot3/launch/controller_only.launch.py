@@ -26,6 +26,7 @@ def generate_launch_description():
                 "delta_alpha_max": ParameterValue(delta_alpha, value_type=float),
                 "delta_beta_max": ParameterValue(delta_beta, value_type=float),
                 "use_sim_time": True,
+                "enable_gazebo_disturbance": True,
             },
         ],
     )
