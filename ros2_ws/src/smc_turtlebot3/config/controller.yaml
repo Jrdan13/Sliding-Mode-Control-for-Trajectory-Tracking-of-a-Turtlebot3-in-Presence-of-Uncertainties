@@ -17,6 +17,7 @@ smc_controller:
     max_angular_speed: 1.5
     max_linear_acceleration: 0.60
     max_angular_acceleration: 3.0
+    enable_gazebo_disturbance: false
     disturbance_start: 10.0
     disturbance_duration: 0.75
     disturbance_model_name: burger
