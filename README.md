@@ -181,9 +181,9 @@ The analytical dashboard assumes the default Gazebo Burger spawn pose
 
 The physical controller entry point is separate from Gazebo:
 
-\`\`\`bash
+```bash
 ros2 launch smc_turtlebot3 real_robot.launch.py trajectory:=figure_eight
-\`\`\`
+```
 
 Start the physical robot first on its SBC with TURTLEBOT3_MODEL=burger and ros2 launch turtlebot3_bringup robot.launch.py. The remote PC and robot must use the same ROS 2 domain. The real-robot launch uses wall time, conservative velocity/acceleration limits, a reduced trajectory speed profile, and disables Gazebo wrench services.
 
