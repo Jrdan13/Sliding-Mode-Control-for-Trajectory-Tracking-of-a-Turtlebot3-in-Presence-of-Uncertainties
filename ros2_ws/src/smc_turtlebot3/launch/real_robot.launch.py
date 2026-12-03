@@ -1,0 +1,43 @@
+"""Launch the SMC controller against a physical TurtleBot3.
+
+Start turtlebot3_bringup/robot.launch.py on the robot first. This launch file
+does not start Gazebo and never requests Gazebo wrench disturbances.
+"""
+import os
+
+from ament_index_python.packages import get_package_share_directory
+from launch import LaunchDescription
+from launch.actions import DeclareLaunchArgument
+from launch.substitutions import LaunchConfiguration
+from launch_ros.actions import Node
+
+
+def generate_launch_description():
+    package_share = get_package_share_directory("smc_turtlebot3")
+    trajectory = LaunchConfiguration("trajectory")
+    initial_error = LaunchConfiguration("initial_x_error")
+    speed_scale = LaunchConfiguration("trajectory_speed_scale")
+
+    controller = Node(
+        package="smc_turtlebot3",
+        executable="smc_controller",
+        name="smc_controller",
+        output="screen",
+        parameters=[
+            os.path.join(package_share, "config", "real_robot.yaml"),
+            {
+                "use_sim_time": False,
+                "trajectory": trajectory,
+                "initial_x_error": initial_error,
+                "trajectory_speed_scale": speed_scale,
+                "enable_gazebo_disturbance": False,
+            },
+        ],
+    )
+
+    return LaunchDescription([
+        DeclareLaunchArgument("trajectory", default_value="figure_eight"),
+        DeclareLaunchArgument("initial_x_error", default_value="0.30"),
+        DeclareLaunchArgument("trajectory_speed_scale", default_value="0.60"),
+        controller,
+    ])
