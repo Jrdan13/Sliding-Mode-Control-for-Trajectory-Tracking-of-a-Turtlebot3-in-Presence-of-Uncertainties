@@ -12,7 +12,9 @@ The configured Burger model uses R=0.033 m, L=0.080 m, effective mass 1.145 kg a
 
 ```bash
 cd ~/Sliding-Mode-Control-for-Trajectory-Tracking-of-a-Turtlebot3-in-Presence-of-Uncertainties
-git pull origin main
+git fetch origin
+git switch feature/smc-disturbance-recovery
+git pull --ff-only origin feature/smc-disturbance-recovery
 cd ros2_ws
 source /opt/ros/humble/setup.bash
 source ~/turtlebot3_ws/install/setup.bash
@@ -185,7 +187,7 @@ The physical controller entry point is separate from Gazebo:
 ros2 launch smc_turtlebot3 real_robot.launch.py trajectory:=figure_eight
 ```
 
-Start the physical robot first on its SBC with TURTLEBOT3_MODEL=burger and ros2 launch turtlebot3_bringup robot.launch.py. The remote PC and robot must use the same ROS 2 domain. The real-robot launch uses wall time, conservative velocity/acceleration limits, a reduced trajectory speed profile, and disables Gazebo wrench services.
+Start the physical robot first on its SBC with TURTLEBOT3_MODEL=burger and ros2 launch turtlebot3_bringup robot.launch.py. The remote PC and robot must use the same ROS 2 domain. The real-robot launch uses wall time, conservative velocity/acceleration limits, a reduced trajectory speed profile, and disables Gazebo wrench services. Gazebo wrench injection is opt-in: the four-window `controller_only.launch.py` explicitly enables it, while the physical launch explicitly disables it. The combined legacy launch uses its separate disturbance node when `enable_disturbance:=true`, avoiding two simultaneous disturbance sources.
 
 Before moving the robot, verify /odom and /cmd_vel, ensure there is no competing velocity publisher, and clear a large test area. The controller provides /smc/start, /smc/stop, and /smc/mark_disturbance. The last service only time-marks an externally applied perturbation in the CSV; it does not apply or measure a force.
 
