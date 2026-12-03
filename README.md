@@ -175,3 +175,20 @@ ros2 service call /smc/stop std_srvs/srv/Trigger "{}"
 Use `trajectory:=circle` to prepare the circle instead. Each trajectory is executed once and the controller automatically commands zero velocity at the end. `/smc/stop` remains available for an early manual stop.
 The analytical dashboard assumes the default Gazebo Burger spawn pose
 (x=0, y=0, yaw=0) and the configured initial longitudinal offset.
+
+
+## Physical TurtleBot3 Burger deployment
+
+The physical controller entry point is separate from Gazebo:
+
+\`\`\`bash
+ros2 launch smc_turtlebot3 real_robot.launch.py trajectory:=figure_eight
+\`\`\`
+
+Start the physical robot first on its SBC with TURTLEBOT3_MODEL=burger and ros2 launch turtlebot3_bringup robot.launch.py. The remote PC and robot must use the same ROS 2 domain. The real-robot launch uses wall time, conservative velocity/acceleration limits, a reduced trajectory speed profile, and disables Gazebo wrench services.
+
+Before moving the robot, verify /odom and /cmd_vel, ensure there is no competing velocity publisher, and clear a large test area. The controller provides /smc/start, /smc/stop, and /smc/mark_disturbance. The last service only time-marks an externally applied perturbation in the CSV; it does not apply or measure a force.
+
+Detailed bringup, safety procedure, perturbation protocol and acceptance criteria: docs/REAL_ROBOT_VALIDATION.md.
+
+**Physical deployment is prepared but not validated until it is built and run on the actual TurtleBot3.** Mass and yaw inertia are provisional estimates; a manually applied push is an unmeasured disturbance. Do not report it as a calibrated force experiment.
