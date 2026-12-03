@@ -16,9 +16,12 @@ def _catmull_rom(p0, p1, p2, p3, u):
 
 
 class PaperTrajectoryGenerator:
-    def __init__(self, trajectory="figure_eight", sample_count=5000):
+    def __init__(self, trajectory="figure_eight", sample_count=5000, speed_scale=1.0):
         aliases = {"trajectory_1": "figure_eight", "trajectory_2": "paper_trajectory_2"}
         self.trajectory = aliases.get(trajectory.lower(), trajectory.lower())
+        self.speed_scale = float(speed_scale)
+        if not math.isfinite(self.speed_scale) or not 0.05 <= self.speed_scale <= 2.0:
+            raise ValueError("speed_scale must be finite and between 0.05 and 2.0")
         if self.trajectory not in ("figure_eight", "circle", "paper_trajectory_2"):
             raise ValueError("trajectory must be figure_eight, circle or paper_trajectory_2")
         self.points = self._build_path(sample_count)
@@ -76,10 +79,12 @@ class PaperTrajectoryGenerator:
 
     def _speed_knots(self):
         if self.trajectory=="figure_eight":
-            return [(0.0,0.0),(2.0,.16),(4.0,.20)]
-        if self.trajectory=="circle":
-            return [(0.0,0.0),(2.0,.16),(4.0,.18)]
-        return [(0.0,0.0),(2.5,.20),(5.0,.18)]
+            knots = [(0.0,0.0),(2.0,.16),(4.0,.20)]
+        elif self.trajectory=="circle":
+            knots = [(0.0,0.0),(2.0,.16),(4.0,.18)]
+        else:
+            knots = [(0.0,0.0),(2.5,.20),(5.0,.18)]
+        return [(time_s, speed * self.speed_scale) for time_s, speed in knots]
 
     def speed(self,t):
         t=max(0.0,float(t))
