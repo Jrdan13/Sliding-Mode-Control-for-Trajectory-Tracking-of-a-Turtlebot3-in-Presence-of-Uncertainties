@@ -51,3 +51,10 @@ def test_trajectory_has_finite_single_pass_duration(name):
     end = generator.sample(generator.duration)
     assert math.hypot(end.x - generator.points[-1][0],
                       end.y - generator.points[-1][1]) < 1e-3
+
+
+def test_speed_scale_reduces_reference_speed_and_increases_duration():
+    nominal = PaperTrajectoryGenerator("figure_eight", speed_scale=1.0)
+    slow = PaperTrajectoryGenerator("figure_eight", speed_scale=0.60)
+    assert slow.speed(4.0) == pytest.approx(0.60 * nominal.speed(4.0))
+    assert slow.duration == pytest.approx(nominal.duration / 0.60, rel=1e-3)
