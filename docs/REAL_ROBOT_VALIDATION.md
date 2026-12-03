@@ -109,4 +109,5 @@ A trial is a successful recovery only if the robot returns to the correct branch
 - The Gazebo ApplyLinkWrench disturbance is disabled in this launch. It must never be described as a real-robot force disturbance.
 - A manually applied physical perturbation is not force-calibrated. A calibrated disturbance requires an instrumented fixture or force sensor.
 - The current mass and yaw inertia are provisional estimates. Identify them for the actual robot, battery and payload before claiming quantitative model robustness.
+- A single recovery episode is bounded to 60 s by default. If the path remains blocked or reacquisition is impossible, the controller commands zero velocity and requires the operator to inspect the robot before restarting.
 - No physical result can be claimed until the experiment is run on the actual robot and its CSV is analyzed.
