@@ -63,6 +63,7 @@ class SMCControllerNode(Node):
             "recovery_trigger_position": 0.14, "recovery_trigger_heading": 0.65,
             "recovery_position_tolerance": 0.03,
             "recovery_timeout": 25.0,
+            "recovery_episode_timeout": 60.0,
         }
         for name, value in defaults.items():
             self.declare_parameter(name, value)
@@ -108,6 +109,7 @@ class SMCControllerNode(Node):
         self.trajectory_time = 0.0
         self.recovery_target_distance = None
         self.recovery_start_time = None
+        self.recovery_episode_start = None
         self.recovery_attempts = 0
         self.recovery_stable_since = None
         self.resume_tracking_since = None
@@ -483,6 +485,7 @@ class SMCControllerNode(Node):
         self.clear_physical_disturbance()
         self.recovery_target_distance = self.find_recovery_target()
         self.recovery_start_time = now
+        self.recovery_episode_start = now
         self.recovery_stable_since = None
         self.resume_tracking_since = None
         self.resume_tracking_stable_since = None
@@ -501,6 +504,28 @@ class SMCControllerNode(Node):
 
     def run_recovery(self, now):
         elapsed_recovery = (now - self.recovery_start_time).nanoseconds * 1e-9
+        episode_elapsed = (
+            now - self.recovery_episode_start
+        ).nanoseconds * 1e-9
+        episode_timeout = float(
+            self.get_parameter("recovery_episode_timeout").value
+        )
+        if episode_elapsed > episode_timeout:
+            self.started = False
+            self.finished = True
+            self.phase = "idle"
+            self.command_v = 0.0
+            self.command_w = 0.0
+            self.publish_velocity(0.0, 0.0)
+            if self.logger is not None:
+                self.logger.close()
+                self.logger = None
+            self.get_logger().error(
+                f"Recovery safety timeout after {episode_timeout:.1f} s. "
+                "Robot stopped; inspect the path and hardware before restarting."
+            )
+            return
+
         timeout = float(self.get_parameter("recovery_timeout").value)
         if elapsed_recovery > timeout:
             # Do not abandon the experiment after one unsuccessful approach.
@@ -621,6 +646,7 @@ class SMCControllerNode(Node):
             self.phase = "tracking"
             self.recovery_target_distance = None
             self.recovery_start_time = None
+            self.recovery_episode_start = None
             self.recovery_stable_since = None
             self.resume_tracking_since = now
             self.resume_tracking_stable_since = None
