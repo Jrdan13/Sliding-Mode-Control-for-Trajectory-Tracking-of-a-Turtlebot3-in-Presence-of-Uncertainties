@@ -174,7 +174,7 @@ A timeout or a repeated recovery replan is not a successful recovery. If the rob
 ### Recovery logic
 
 - Freeze the trajectory clock while the robot is displaced.
-- Project the robot onto a bounded path window around the paused progress (0.35 m backward and 1.50 m forward).
+- Project the robot onto a bounded path window around the paused progress (0.35 m backward and 0.75 m forward).
 - Use path progress and tangent direction to reduce incorrect branch selection at the figure-eight crossing.
 - Approach a point 0.12 m ahead of the projection.
 - Require position, heading and measured velocity to settle before resuming.
