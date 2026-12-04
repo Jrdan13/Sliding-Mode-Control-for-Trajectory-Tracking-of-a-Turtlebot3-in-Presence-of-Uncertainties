@@ -104,7 +104,7 @@ IDLE
 
 During recovery:
 1. The reference clock is paused; the controller does not let the reference run away while the robot is displaced.
-2. The robot pose is projected onto a bounded section around the paused path progress. The current projection window permits up to 0.35 m of backtracking and 1.50 m forward search, reducing the risk of jumping to the wrong figure-eight branch.
+2. The robot pose is projected onto a bounded section around the paused path progress. The current projection window permits up to 0.35 m of backtracking and 0.75 m forward search, reducing the risk of jumping to the wrong figure-eight branch.
 3. The robot approaches a point 0.12 m ahead of the projection, aligns with the local path tangent and must remain settled before recovery is declared complete.
 4. The trajectory clock is synchronized to the reacquired path distance. Reference progress is then synchronized with measured forward speed before normal SMC tracking resumes.
 5. The remaining trajectory is followed once, and the robot stops at its final pose.
