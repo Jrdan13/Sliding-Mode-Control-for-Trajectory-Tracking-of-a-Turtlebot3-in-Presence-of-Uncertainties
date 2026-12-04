@@ -12,6 +12,14 @@ The video is also referenced in the [simulation release](https://github.com/Jrda
 
 > **Validation status:** the software and launch workflows are maintained here, but the latest recovery changes still require a fresh build, automated test run, Gazebo disturbance trial and physical TurtleBot3 trial. Never interpret a successful build or a service response as proof of physical recovery.
 
+## Real TurtleBot3 experiment — without disturbances
+
+The image below shows the physical TurtleBot3 tracking the figure-eight reference on the real floor. RViz displays the reference and measured robot paths, while the live dashboard plots the tracking errors, sliding surfaces and velocity commands. This is a **nominal experiment without an intentionally applied disturbance**; it demonstrates real-robot trajectory tracking, not disturbance-recovery performance.
+
+![Real TurtleBot3 figure-eight tracking experiment without disturbances](https://github.com/user-attachments/assets/55b55e84-b231-40a9-aebc-59fd32354665)
+
+See the [simulation release](https://github.com/Jrdan13/Sliding-Mode-Control-for-Trajectory-Tracking-of-a-Turtlebot3-in-Presence-of-Uncertainties/releases/tag/simulation) for the complete demonstration media and accompanying experiment material.
+
 ## Quick navigation
 
 - [Build and automated tests](#6-get-the-project-and-build)
