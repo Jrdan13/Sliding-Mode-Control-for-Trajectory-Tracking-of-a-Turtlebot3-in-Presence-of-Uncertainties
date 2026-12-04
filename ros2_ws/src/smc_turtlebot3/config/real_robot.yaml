@@ -4,7 +4,7 @@ smc_controller:
     odom_topic: /odom
     cmd_vel_topic: /cmd_vel
     trajectory: figure_eight
-    trajectory_speed_scale: 0.30
+    trajectory_speed_scale: 0.50
     trajectory_geometry_scale: 0.50
     initial_x_error: 0.50
     control_rate: 30.0
@@ -15,10 +15,10 @@ smc_controller:
     delta_alpha_max: 5.3
     delta_beta_max: 22.5
     boundary_layer: 0.05
-    max_linear_speed: 0.12
-    max_angular_speed: 0.65
-    max_linear_acceleration: 0.25
-    max_angular_acceleration: 1.00
+    max_linear_speed: 0.16
+    max_angular_speed: 0.85
+    max_linear_acceleration: 0.35
+    max_angular_acceleration: 1.40
     enable_gazebo_disturbance: false
     manual_disturbance_marker_duration: 5.0
     auto_disturbance_threshold: 0.07
