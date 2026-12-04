@@ -54,6 +54,8 @@ class SMCControllerNode(Node):
             "odom_timeout": 0.50, "results_dir": "results",
             "enable_gazebo_disturbance": False,
             "manual_disturbance_marker_duration": 5.0,
+            "auto_disturbance_threshold": 0.08,
+            "auto_disturbance_marker_duration": 2.0,
             "disturbance_start": 10.0, "disturbance_duration": 0.75,
             "disturbance_model_name": "burger",
             "disturbance_link_name": "base_link",
@@ -141,6 +143,7 @@ class SMCControllerNode(Node):
         )
         self.manual_disturbance_until = None
         self.manual_disturbance_count = 0
+        self.last_auto_disturbance_wall = None
         self.enable_gazebo_disturbance = bool(
             self.get_parameter("enable_gazebo_disturbance").value
         )
@@ -228,12 +231,23 @@ class SMCControllerNode(Node):
         self.disturbance_wait_last_log = None
         self.manual_disturbance_until = None
         self.manual_disturbance_count = 0
+        self.last_auto_disturbance_wall = None
         self.command_v = 0.0
         self.command_w = 0.0
         self.logger = ExperimentLogger(self.trajectory_name, str(self.get_parameter("results_dir").value))
         self.actual_path = Path()
         self.actual_path.header.frame_id = "odom"
-        self.last_actual_path_publish_ns = None
+        initial_actual = PoseStamped()
+        initial_actual.header.frame_id = "odom"
+        initial_actual.header.stamp = self.get_clock().now().to_msg()
+        initial_actual.pose.position.x = self.state.x
+        initial_actual.pose.position.y = self.state.y
+        initial_actual.pose.orientation.z = math.sin(self.state.theta / 2.0)
+        initial_actual.pose.orientation.w = math.cos(self.state.theta / 2.0)
+        self.actual_path.poses.append(initial_actual)
+        self.actual_path.header.stamp = initial_actual.header.stamp
+        self.actual_path_publisher.publish(self.actual_path)
+        self.last_actual_path_publish_ns = initial_actual.header.stamp.sec * 1000000000 + initial_actual.header.stamp.nanosec
         reference_path = Path()
         reference_path.header.frame_id = "odom"
         reference_path.header.stamp = self.get_clock().now().to_msg()
@@ -792,6 +806,9 @@ class SMCControllerNode(Node):
             if abs(heading_error) > 0.45:
                 self.command_v = 0.0
             self.publish_velocity(self.command_v, self.command_w)
+            self.publish_live_tracking_pose(
+                now, self.origin[0], self.origin[1], self.origin[2]
+            )
 
             return
 
@@ -883,6 +900,26 @@ class SMCControllerNode(Node):
 
         position_error = math.hypot(self.state.x - reference.x, self.state.y - reference.y)
         heading_error = abs(wrap_angle(self.state.theta - reference.theta))
+        auto_threshold = float(self.get_parameter("auto_disturbance_threshold").value)
+        wall_now = time.monotonic()
+        marker_duration = float(
+            self.get_parameter("auto_disturbance_marker_duration").value
+        )
+        if position_error >= auto_threshold:
+            marker_expired = (
+                self.last_auto_disturbance_wall is None
+                or wall_now - self.last_auto_disturbance_wall >= marker_duration
+            )
+            if marker_expired:
+                self.manual_disturbance_until = wall_now + marker_duration
+                self.manual_disturbance_count += 1
+                self.last_auto_disturbance_wall = wall_now
+                self.get_logger().warning(
+                    f"ODOMETRY DISTURBANCE DETECTED #{self.manual_disturbance_count}: "
+                    f"tracking position error={position_error:.3f} m. "
+                    "A disturbance event was marked automatically; force is not measured."
+                )
+
         trigger_position = float(self.get_parameter("recovery_trigger_position").value)
         trigger_heading = float(self.get_parameter("recovery_trigger_heading").value)
         if (position_error >= trigger_position or heading_error >= trigger_heading):
