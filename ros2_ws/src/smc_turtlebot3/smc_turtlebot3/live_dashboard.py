@@ -11,7 +11,7 @@ from matplotlib.animation import FuncAnimation
 
 
 def newest_csv(folder):
-    files = sorted(glob.glob(str(Path(folder) / "trajectory_*.csv")), key=os.path.getmtime)
+    files = sorted(glob.glob(str(Path(folder) / "*.csv")), key=os.path.getmtime)
     return Path(files[-1]) if files else None
 
 
@@ -40,6 +40,7 @@ def main():
     trajectory_name = sys.argv[2] if len(sys.argv) > 2 else "figure_eight"
     initial_error = float(sys.argv[3]) if len(sys.argv) > 3 else 0.50
     reference_x, reference_y = [], []
+    print(f"Dashboard watching CSV folder: {folder.resolve()}", flush=True)
     plt.ion()
     fig, axes = plt.subplots(2, 2, figsize=(13, 8))
     ax_path, ax_err, ax_s, ax_cmd = axes.flat
@@ -74,7 +75,8 @@ def main():
         path = newest_csv(folder)
         rows = load_rows(path)
         if not rows:
-            fig.suptitle(f"READY — {trajectory_name} | Robot stationary | Call /smc/start to run")
+            fig.suptitle(f"WAITING FOR CSV — {trajectory_name} | folder: {folder.resolve()}")
+
             return
         if path != last_file:
             last_file = path
