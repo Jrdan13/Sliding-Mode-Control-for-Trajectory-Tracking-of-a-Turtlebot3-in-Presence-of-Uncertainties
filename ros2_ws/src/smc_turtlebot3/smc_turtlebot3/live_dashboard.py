@@ -8,7 +8,6 @@ from pathlib import Path
 
 import matplotlib.pyplot as plt
 from matplotlib.animation import FuncAnimation
-from smc_turtlebot3.trajectory_generator import PaperTrajectoryGenerator
 
 
 def newest_csv(folder):
@@ -40,9 +39,7 @@ def main():
     folder = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("results")
     trajectory_name = sys.argv[2] if len(sys.argv) > 2 else "figure_eight"
     initial_error = float(sys.argv[3]) if len(sys.argv) > 3 else 0.50
-    generator = PaperTrajectoryGenerator(trajectory_name)
-    reference_x = [point[0] - initial_error for point in generator.points]
-    reference_y = [point[1] for point in generator.points]
+    reference_x, reference_y = [], []
     plt.ion()
     fig, axes = plt.subplots(2, 2, figsize=(13, 8))
     ax_path, ax_err, ax_s, ax_cmd = axes.flat
@@ -51,12 +48,12 @@ def main():
 
     # Create artists once. Only their data changes, so the plots visibly grow
     # in real time instead of being cleared/re-rendered from scratch.
-    ref_line, = ax_path.plot(reference_x, reference_y, "--", label="Analytical reference", linewidth=1.8)
-    ax_path.plot([reference_x[0]], [reference_y[0]], "s", markersize=8, label="Reference start")
-    ax_path.plot([0.0], [0.0], "o", markersize=8, label="Robot initial position")
-    robot_line, = ax_path.plot([], [], label="Robot", linewidth=1.8)
-    start_mark, = ax_path.plot([], [], "o", label="Start")
+    ref_line, = ax_path.plot([], [], "--", label="Analytical reference", linewidth=1.8)
+    ref_start, = ax_path.plot([], [], "s", markersize=8, label="Reference start")
+    robot_line, = ax_path.plot([], [], label="Robot actual path", linewidth=1.8)
+    start_mark, = ax_path.plot([], [], "o", markersize=7, label="Robot initial position")
     current_mark, = ax_path.plot([], [], "x", markersize=9, label="Current")
+    disturbance_mark, = ax_path.plot([], [], "r.", markersize=10, label="Detected disturbance / recovery")
     ax_path.set_title(f"Analytical path: {trajectory_name}"); ax_path.set_xlabel("x (m)"); ax_path.set_ylabel("y (m)")
     ax_path.grid(True); ax_path.legend(loc="best"); ax_path.set_aspect("equal", adjustable="datalim")
 
@@ -95,10 +92,21 @@ def main():
 
         # Reference path is complete as a visual guide; robot path and marker
         # are updated with each incoming CSV sample.
-        ref_line.set_data(reference_x, reference_y)
+        ref_line.set_data(rx, ry)
+        ref_start.set_data([rx[0]], [ry[0]])
         robot_line.set_data(x, y)
         start_mark.set_data([x[0]], [y[0]])
         current_mark.set_data([x[-1]], [y[-1]])
+        event_x, event_y = [], []
+        for row, px, py in zip(rows, x, y):
+            try:
+                active = float(row.get("disturbance_active", 0.0)) > 0.0
+            except (TypeError, ValueError):
+                active = False
+            if active or row.get("phase") == "recovery":
+                event_x.append(px)
+                event_y.append(py)
+        disturbance_mark.set_data(event_x, event_y)
         for line, vals in zip(err_lines, (ex, ey, et)): line.set_data(t, vals)
         for line, vals in zip(s_lines, (s1, s2)): line.set_data(t, vals)
         for line, vals in zip(cmd_lines, (v, w)): line.set_data(t, vals)
@@ -120,7 +128,7 @@ def main():
             f"LIVE SMC | {path.name} | t={t[-1]:.2f}s | "
             f"RMS ex={rmsx:.2f}m ey={rmsy:.2f}m eθ={rmst:.2f}rad"
         )
-        return [ref_line, robot_line, start_mark, current_mark, *err_lines, *s_lines, *cmd_lines]
+        return [ref_line, ref_start, robot_line, start_mark, current_mark, disturbance_mark, *err_lines, *s_lines, *cmd_lines]
 
     animation = FuncAnimation(fig, update, interval=250, cache_frame_data=False)
     update(None)
