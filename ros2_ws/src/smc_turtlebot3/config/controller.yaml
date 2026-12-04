@@ -17,18 +17,26 @@ smc_controller:
     max_angular_speed: 1.5
     max_linear_acceleration: 0.60
     max_angular_acceleration: 3.0
+    enable_gazebo_disturbance: true
     disturbance_start: 10.0
-    disturbance_duration: 0.75
+    disturbance_duration: 0.35
     disturbance_model_name: burger
     disturbance_link_name: base_link
     disturbance_force_x: 0.0
-    disturbance_force_y: 0.0
+    disturbance_force_y: 0.8
     disturbance_force_z: 0.0
     disturbance_torque_x: 0.0
     disturbance_torque_y: 0.0
-    disturbance_torque_z: 0.12
+    disturbance_torque_z: 0.0
     recovery_tolerance: 0.05
     recovery_heading_tolerance: 0.10
-    recovery_timeout: 15.0
+    auto_disturbance_threshold: 0.05
+    auto_disturbance_marker_duration: 2.0
+    manual_disturbance_marker_duration: 5.0
+    recovery_trigger_position: 0.06
+    recovery_trigger_heading: 0.30
+    recovery_position_tolerance: 0.035
+    recovery_timeout: 30.0
+    recovery_episode_timeout: 90.0
     odom_timeout: 0.50
     results_dir: results

@@ -176,11 +176,21 @@ The paper reports real-time experiments on a PatrolBot, including additional mas
 
 The paper's reported experimental scenarios do not constitute a documented controlled lateral impulse/disturbance-rejection test. Our Gazebo experiment with an explicitly applied physical disturbance is therefore a **project extension** to test the disturbance-robustness claim, not a reproduction of a specific disturbance experiment from the paper.
 
-## 8. TurtleBot3 Burger adaptation — open engineering task
+## 8. TurtleBot3 Burger adaptation — implemented interface
 
-The source controller is formulated in terms of dynamic inputs u1 and u2 (torque combinations) and the paper's model parameters alpha and beta. TurtleBot3 ROS 2 control normally exposes commanded linear and angular velocities through `geometry_msgs/msg/Twist`.
+The paper formulates dynamic input channels in terms of torque combinations
+and model coefficients. The standard TurtleBot3 ROS 2 interface exposes
+`geometry_msgs/msg/Twist` velocity setpoints. The active implementation
+therefore integrates bounded linear and angular acceleration commands into
+velocity setpoints. This adapter is explicitly a platform-level adaptation;
+it is not direct wheel-torque actuation and must not be presented as an exact
+reproduction of the PatrolBot PI actuator architecture.
 
-We must not directly publish u1/u2 as Twist values. A separate, mathematically justified interface adaptation is required. Candidate approaches must be evaluated against the Burger's wheel/motor model and Gazebo dynamics. The paper's control law must remain identifiable and separate from this platform adapter.
+The SMC law remains implemented separately in `smc_core.py`. The ROS
+controller, trajectory generator, recovery projection, disturbance tools and
+logger are separate modules. The Burger mass and yaw inertia values are
+provisional estimates and must be identified or justified before quantitative
+model-uncertainty claims.
 
 ## 9. Required validation
 

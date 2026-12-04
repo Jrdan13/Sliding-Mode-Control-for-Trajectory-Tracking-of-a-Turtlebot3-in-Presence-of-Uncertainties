@@ -22,3 +22,8 @@ results/tmp/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Generated experiment outputs (keep raw data outside version control)
+results/*.csv
+results/*.metrics.json
+results/*.png

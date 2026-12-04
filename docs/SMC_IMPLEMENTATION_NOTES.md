@@ -47,9 +47,11 @@ gamma1=0.75, gamma2=1.25, gamma0=0.5, q1=q2=0.01 and p1=p2=0.1.
 ## Experiment matrix
 
 1. Nominal SMC: trajectory_1, zero uncertainty bounds, no injected disturbance.
-2. Disturbance rejection: repeat nominal conditions with
-   `enable_disturbance:=true`; a 1 N body wrench for 0.25 s at 10 s is a
-   project extension, not a reproduction of a paper experiment.
+2. Disturbance rejection: repeat nominal conditions with the Gazebo-only
+   wrench injector enabled. Confirm the model/link and the service response
+   before interpreting the trial. A Gazebo wrench is a project extension, not
+   a reproduction of a paper experiment. Physical pushes are unmeasured and
+   must be recorded separately from simulation force inputs.
 3. Model uncertainty: repeat with `delta_alpha_max:=5.3` and
    `delta_beta_max:=22.5`, approximately 20% of nominal coefficients.
 4. Repeat nominal tracking on trajectory_2.
@@ -66,3 +68,27 @@ from the paper's figures. The stock velocity-command plugin requires the
 acceleration-to-Twist adapter and command limits. Report these as platform
 adaptations. Do not claim exact PatrolBot reproduction or robustness outside
 the tested uncertainty bounds.
+
+
+## Disturbance recovery state machine
+
+The controller has separate `TRACKING` and geometric `RECOVERY` phases.
+When odometry error crosses the configured threshold, the reference clock is
+paused. The robot pose is projected onto a bounded path-distance interval
+around the paused progress using distance, progress continuity and tangent
+heading. The controller approaches a point ahead of the projection, aligns
+with the local tangent, requires a settled pose, and resumes the SMC with
+reference progress synchronized to measured forward speed.
+
+Current physical values are maintained in `config/real_robot.yaml`:
+position marker threshold 0.05 m, recovery position trigger 0.06 m, heading
+trigger 0.30 rad, recovery position tolerance 0.035 m, heading tolerance
+0.12 rad, approach timeout 30 s and total episode safety timeout 90 s.
+
+The manual disturbance marker only annotates an externally applied push; it
+does not measure force or command recovery. Automatic event detection is
+odometry-based. Gazebo wrench injection is disabled in the physical launch.
+
+The recovery projection is implemented in `path_recovery.py` and covered by
+`test_path_recovery.py`, including figure-eight branch continuity. Recovery
+trials still require closed-loop simulation and physical validation.

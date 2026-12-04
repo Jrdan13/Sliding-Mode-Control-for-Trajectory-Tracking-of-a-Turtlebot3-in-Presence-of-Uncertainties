@@ -1,0 +1,31 @@
+name: Python checks
+
+on:
+  push:
+    branches:
+      - main
+      - feature/smc-disturbance-recovery
+  pull_request:
+
+jobs:
+  unit-and-syntax:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - name: Compile Python sources
+        run: |
+          python -m compileall -q ros2_ws/src/smc_turtlebot3/smc_turtlebot3
+          python -m compileall -q ros2_ws/src/smc_turtlebot3/launch
+      - name: Install test dependency
+        run: python -m pip install pytest
+      - name: Run pure-Python controller and trajectory tests
+        env:
+          PYTHONPATH: ros2_ws/src/smc_turtlebot3
+        run: |
+          python -m pytest -q \
+            ros2_ws/src/smc_turtlebot3/test/test_smc_core.py \
+            ros2_ws/src/smc_turtlebot3/test/test_trajectory_generator.py \
+            ros2_ws/src/smc_turtlebot3/test/test_path_recovery.py
