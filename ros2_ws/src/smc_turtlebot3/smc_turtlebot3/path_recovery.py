@@ -14,7 +14,7 @@ def project_to_reference_path(
     origin,
     current_distance,
     backtrack_distance=0.35,
-    lookahead_distance=1.50,
+    lookahead_distance=0.75,
 ):
     """Project a world-frame robot pose onto a local, progress-consistent path window.
 
@@ -75,7 +75,7 @@ def project_to_reference_path(
 
         score = (
             distance
-            + 0.20 * progress_error
+            + 0.40 * progress_error
             + 0.25 * reference_heading_error
             + 0.03 * robot_heading_error
         )
