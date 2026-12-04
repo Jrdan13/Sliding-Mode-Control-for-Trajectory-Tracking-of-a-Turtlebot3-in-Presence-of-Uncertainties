@@ -27,4 +27,5 @@ jobs:
         run: |
           python -m pytest -q \
             ros2_ws/src/smc_turtlebot3/test/test_smc_core.py \
-            ros2_ws/src/smc_turtlebot3/test/test_trajectory_generator.py
+            ros2_ws/src/smc_turtlebot3/test/test_trajectory_generator.py \
+            ros2_ws/src/smc_turtlebot3/test/test_path_recovery.py
