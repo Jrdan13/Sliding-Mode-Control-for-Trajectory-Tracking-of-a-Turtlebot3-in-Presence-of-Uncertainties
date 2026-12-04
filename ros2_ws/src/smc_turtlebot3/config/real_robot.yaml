@@ -21,7 +21,7 @@ smc_controller:
     max_angular_acceleration: 1.40
     enable_gazebo_disturbance: false
     manual_disturbance_marker_duration: 5.0
-    auto_disturbance_threshold: 0.07
+    auto_disturbance_threshold: 0.05
     auto_disturbance_marker_duration: 2.0
     disturbance_start: 10.0
     disturbance_duration: 0.75
@@ -34,12 +34,12 @@ smc_controller:
     disturbance_torque_y: 0.0
     disturbance_torque_z: 0.0
     recovery_tolerance: 0.05
-    recovery_heading_tolerance: 0.10
-    recovery_trigger_position: 0.10
-    recovery_trigger_heading: 0.45
-    recovery_position_tolerance: 0.04
-    recovery_timeout: 25.0
-    recovery_episode_timeout: 60.0
+    recovery_heading_tolerance: 0.12
+    recovery_trigger_position: 0.06
+    recovery_trigger_heading: 0.30
+    recovery_position_tolerance: 0.035
+    recovery_timeout: 30.0
+    recovery_episode_timeout: 90.0
     odom_timeout: 0.50
     live_path_publish_rate: 5.0
     live_path_max_poses: 3000
