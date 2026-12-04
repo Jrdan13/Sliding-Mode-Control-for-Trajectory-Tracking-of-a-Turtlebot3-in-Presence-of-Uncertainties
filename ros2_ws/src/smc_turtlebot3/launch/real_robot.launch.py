@@ -8,6 +8,7 @@ import os
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument
+from launch.conditions import IfCondition
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
@@ -18,6 +19,9 @@ def generate_launch_description():
     trajectory = LaunchConfiguration("trajectory")
     initial_error = LaunchConfiguration("initial_x_error")
     speed_scale = LaunchConfiguration("trajectory_speed_scale")
+    geometry_scale = LaunchConfiguration("trajectory_geometry_scale")
+    launch_rviz = LaunchConfiguration("launch_rviz")
+    rviz_config = os.path.join(package_share, "rviz", "live_tracking.rviz")
 
     controller = Node(
         package="smc_turtlebot3",
@@ -31,14 +35,28 @@ def generate_launch_description():
                 "trajectory": trajectory,
                 "initial_x_error": ParameterValue(initial_error, value_type=float),
                 "trajectory_speed_scale": ParameterValue(speed_scale, value_type=float),
+                "trajectory_geometry_scale": ParameterValue(geometry_scale, value_type=float),
                 "enable_gazebo_disturbance": False,
             },
         ],
     )
 
+    rviz = Node(
+        package="rviz2",
+        executable="rviz2",
+        name="smc_live_tracking_view",
+        arguments=["-d", rviz_config],
+        output="screen",
+        parameters=[{"use_sim_time": False}],
+        condition=IfCondition(launch_rviz),
+    )
+
     return LaunchDescription([
         DeclareLaunchArgument("trajectory", default_value="figure_eight"),
-        DeclareLaunchArgument("initial_x_error", default_value="0.30"),
-        DeclareLaunchArgument("trajectory_speed_scale", default_value="0.60"),
+        DeclareLaunchArgument("initial_x_error", default_value="0.15"),
+        DeclareLaunchArgument("trajectory_speed_scale", default_value="0.45"),
+        DeclareLaunchArgument("trajectory_geometry_scale", default_value="0.40"),
+        DeclareLaunchArgument("launch_rviz", default_value="true"),
         controller,
+        rviz,
     ])

@@ -10,6 +10,7 @@ import time
 
 import rclpy
 from geometry_msgs.msg import PoseStamped, Twist
+from rclpy.qos import QoSProfile, ReliabilityPolicy, DurabilityPolicy, HistoryPolicy
 from std_srvs.srv import Trigger
 
 try:
@@ -41,7 +42,8 @@ class SMCControllerNode(Node):
         defaults = {
             "odom_topic": "/odom", "cmd_vel_topic": "/cmd_vel",
             "trajectory": "figure_eight", "initial_x_error": 0.50,
-            "trajectory_speed_scale": 1.0,
+            "trajectory_speed_scale": 1.0, "trajectory_geometry_scale": 1.0,
+            "live_path_publish_rate": 5.0, "live_path_max_poses": 3000,
             "control_rate": 30.0,
             "robot_mass": 1.145, "yaw_inertia": 0.0215,
             "wheel_radius": 0.033, "half_wheel_separation": 0.080,
@@ -94,12 +96,21 @@ class SMCControllerNode(Node):
         self.generator = PaperTrajectoryGenerator(
             self.trajectory_name,
             speed_scale=float(self.get_parameter("trajectory_speed_scale").value),
+            geometry_scale=float(self.get_parameter("trajectory_geometry_scale").value),
         )
         self.publisher = self.create_publisher(Twist, str(self.get_parameter("cmd_vel_topic").value), 10)
         self.reference_publisher = self.create_publisher(PoseStamped, "/smc/reference_pose", 10)
-        self.reference_path_publisher = self.create_publisher(Path, "/smc/reference_path", 10)
-        self.actual_path_publisher = self.create_publisher(Path, "/smc/actual_path", 10)
+        path_qos = QoSProfile(
+            history=HistoryPolicy.KEEP_LAST,
+            depth=1,
+            reliability=ReliabilityPolicy.RELIABLE,
+            durability=DurabilityPolicy.TRANSIENT_LOCAL,
+        )
+        self.reference_path_publisher = self.create_publisher(Path, "/smc/reference_path", path_qos)
+        self.actual_path_publisher = self.create_publisher(Path, "/smc/actual_path", path_qos)
         self.actual_path = Path()
+        self.last_actual_path_publish_ns = None
+        self.disturbance_wait_last_log = None
         self.subscription = self.create_subscription(Odometry, str(self.get_parameter("odom_topic").value), self.odom_callback, 10)
         self.state = None
         self.last_odom_wall = None
@@ -214,6 +225,7 @@ class SMCControllerNode(Node):
         self.disturbance_clear_requested = False
         self.disturbance_service_success = False
         self.disturbance_start_elapsed = None
+        self.disturbance_wait_last_log = None
         self.manual_disturbance_until = None
         self.manual_disturbance_count = 0
         self.command_v = 0.0
@@ -221,8 +233,10 @@ class SMCControllerNode(Node):
         self.logger = ExperimentLogger(self.trajectory_name, str(self.get_parameter("results_dir").value))
         self.actual_path = Path()
         self.actual_path.header.frame_id = "odom"
+        self.last_actual_path_publish_ns = None
         reference_path = Path()
         reference_path.header.frame_id = "odom"
+        reference_path.header.stamp = self.get_clock().now().to_msg()
         x0, y0, yaw0 = self.origin
         c, s = math.cos(yaw0), math.sin(yaw0)
         for px, py in self.generator.points:
@@ -278,12 +292,15 @@ class SMCControllerNode(Node):
             return
         if self.disturbance_triggered:
             return
-        self.disturbance_triggered = True
         if not self.apply_wrench_client.service_is_ready():
-            self.get_logger().error(
-                "Gazebo /apply_link_wrench is not available; physical disturbance was not applied."
-            )
+            if (self.disturbance_wait_last_log is None
+                    or elapsed - self.disturbance_wait_last_log >= 2.0):
+                self.get_logger().warning(
+                    "Waiting for Gazebo /apply_link_wrench; the scheduled disturbance will be retried."
+                )
+                self.disturbance_wait_last_log = elapsed
             return
+        self.disturbance_triggered = True
 
         model_name = str(self.get_parameter("disturbance_model_name").value)
         link_name = str(self.get_parameter("disturbance_link_name").value)
@@ -364,6 +381,38 @@ class SMCControllerNode(Node):
         msg.linear.x = float(linear)
         msg.angular.z = float(angular)
         self.publisher.publish(msg)
+
+    def publish_live_tracking_pose(self, now, reference_x, reference_y, reference_theta):
+        """Publish the current reference pose and a bounded, durable live robot trail."""
+        reference_msg = PoseStamped()
+        reference_msg.header.stamp = now.to_msg()
+        reference_msg.header.frame_id = "odom"
+        reference_msg.pose.position.x = float(reference_x)
+        reference_msg.pose.position.y = float(reference_y)
+        reference_msg.pose.orientation.z = math.sin(reference_theta / 2.0)
+        reference_msg.pose.orientation.w = math.cos(reference_theta / 2.0)
+        self.reference_publisher.publish(reference_msg)
+
+        rate = max(1.0, float(self.get_parameter("live_path_publish_rate").value))
+        period_ns = int(1e9 / rate)
+        now_ns = now.nanoseconds
+        if (self.last_actual_path_publish_ns is None
+                or now_ns - self.last_actual_path_publish_ns >= period_ns):
+            actual_pose = PoseStamped()
+            actual_pose.header.stamp = now.to_msg()
+            actual_pose.header.frame_id = "odom"
+            actual_pose.pose.position.x = self.state.x
+            actual_pose.pose.position.y = self.state.y
+            actual_pose.pose.orientation.z = math.sin(self.state.theta / 2.0)
+            actual_pose.pose.orientation.w = math.cos(self.state.theta / 2.0)
+            self.actual_path.header.frame_id = "odom"
+            self.actual_path.header.stamp = now.to_msg()
+            self.actual_path.poses.append(actual_pose)
+            max_poses = max(100, int(self.get_parameter("live_path_max_poses").value))
+            if len(self.actual_path.poses) > max_poses:
+                self.actual_path.poses = self.actual_path.poses[::2]
+            self.actual_path_publisher.publish(self.actual_path)
+            self.last_actual_path_publish_ns = now_ns
 
     def reference_at(self, elapsed):
         local = self.generator.sample(elapsed)
@@ -576,24 +625,7 @@ class SMCControllerNode(Node):
         x_error = c * ref_dx + sn * ref_dy
         y_error = -sn * ref_dx + c * ref_dy
         theta_error = wrap_angle(self.state.theta - target_heading)
-        reference_msg = PoseStamped()
-        reference_msg.header.stamp = now.to_msg()
-        reference_msg.header.frame_id = "odom"
-        reference_msg.pose.position.x = target_x
-        reference_msg.pose.position.y = target_y
-        reference_msg.pose.orientation.z = math.sin(target_heading / 2.0)
-        reference_msg.pose.orientation.w = math.cos(target_heading / 2.0)
-        self.reference_publisher.publish(reference_msg)
-        actual_pose = PoseStamped()
-        actual_pose.header.stamp = now.to_msg()
-        actual_pose.header.frame_id = "odom"
-        actual_pose.pose.position.x = self.state.x
-        actual_pose.pose.position.y = self.state.y
-        actual_pose.pose.orientation.z = math.sin(self.state.theta / 2.0)
-        actual_pose.pose.orientation.w = math.cos(self.state.theta / 2.0)
-        self.actual_path.header.stamp = now.to_msg()
-        self.actual_path.poses.append(actual_pose)
-        self.actual_path_publisher.publish(self.actual_path)
+        self.publish_live_tracking_pose(now, target_x, target_y, target_heading)
 
         if self.logger is not None:
             self.logger.write(
@@ -858,24 +890,7 @@ class SMCControllerNode(Node):
                 self.run_recovery(now)
             return
 
-        reference_msg = PoseStamped()
-        reference_msg.header.stamp = now.to_msg()
-        reference_msg.header.frame_id = "odom"
-        reference_msg.pose.position.x = reference.x
-        reference_msg.pose.position.y = reference.y
-        reference_msg.pose.orientation.z = math.sin(reference.theta / 2.0)
-        reference_msg.pose.orientation.w = math.cos(reference.theta / 2.0)
-        self.reference_publisher.publish(reference_msg)
-        actual_pose = PoseStamped()
-        actual_pose.header.stamp = now.to_msg()
-        actual_pose.header.frame_id = "odom"
-        actual_pose.pose.position.x = self.state.x
-        actual_pose.pose.position.y = self.state.y
-        actual_pose.pose.orientation.z = math.sin(self.state.theta / 2.0)
-        actual_pose.pose.orientation.w = math.cos(self.state.theta / 2.0)
-        self.actual_path.header.stamp = now.to_msg()
-        self.actual_path.poses.append(actual_pose)
-        self.actual_path_publisher.publish(self.actual_path)
+        self.publish_live_tracking_pose(now, reference.x, reference.y, reference.theta)
 
         try:
             smc = compute_smc(self.state, reference, self.params)

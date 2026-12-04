@@ -4,8 +4,9 @@ smc_controller:
     odom_topic: /odom
     cmd_vel_topic: /cmd_vel
     trajectory: figure_eight
-    trajectory_speed_scale: 0.60
-    initial_x_error: 0.30
+    trajectory_speed_scale: 0.45
+    trajectory_geometry_scale: 0.40
+    initial_x_error: 0.15
     control_rate: 30.0
     robot_mass: 1.145
     yaw_inertia: 0.0215
@@ -38,4 +39,6 @@ smc_controller:
     recovery_timeout: 25.0
     recovery_episode_timeout: 60.0
     odom_timeout: 0.50
+    live_path_publish_rate: 5.0
+    live_path_max_poses: 3000
     results_dir: results

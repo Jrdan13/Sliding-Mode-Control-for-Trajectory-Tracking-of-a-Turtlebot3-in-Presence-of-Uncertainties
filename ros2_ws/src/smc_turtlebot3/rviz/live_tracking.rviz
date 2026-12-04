@@ -66,7 +66,7 @@ Visualization Manager:
       Name: Reference Path
       Topic:
         Depth: 5
-        Durability Policy: Volatile
+        Durability Policy: Transient Local
         History Policy: Keep Last
         Reliability Policy: Reliable
         Value: /smc/reference_path
@@ -84,7 +84,7 @@ Visualization Manager:
       Name: Actual Path
       Topic:
         Depth: 5
-        Durability Policy: Volatile
+        Durability Policy: Transient Local
         History Policy: Keep Last
         Reliability Policy: Reliable
         Value: /smc/actual_path
@@ -117,7 +117,7 @@ Visualization Manager:
   Views:
     Current:
       Class: rviz_default_plugins/Orbit
-      Distance: 8
+      Distance: 4.5
       Focal Point:
         X: 0
         Y: 0

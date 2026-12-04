@@ -16,15 +16,22 @@ def _catmull_rom(p0, p1, p2, p3, u):
 
 
 class PaperTrajectoryGenerator:
-    def __init__(self, trajectory="figure_eight", sample_count=5000, speed_scale=1.0):
+    def __init__(self, trajectory="figure_eight", sample_count=5000,
+                 speed_scale=1.0, geometry_scale=1.0):
         aliases = {"trajectory_1": "figure_eight", "trajectory_2": "paper_trajectory_2"}
         self.trajectory = aliases.get(trajectory.lower(), trajectory.lower())
         self.speed_scale = float(speed_scale)
+        self.geometry_scale = float(geometry_scale)
         if not math.isfinite(self.speed_scale) or not 0.05 <= self.speed_scale <= 2.0:
             raise ValueError("speed_scale must be finite and between 0.05 and 2.0")
+        if not math.isfinite(self.geometry_scale) or not 0.05 <= self.geometry_scale <= 2.0:
+            raise ValueError("geometry_scale must be finite and between 0.05 and 2.0")
         if self.trajectory not in ("figure_eight", "circle", "paper_trajectory_2"):
             raise ValueError("trajectory must be figure_eight, circle or paper_trajectory_2")
-        self.points = self._build_path(sample_count)
+        self.points = [
+            (x * self.geometry_scale, y * self.geometry_scale)
+            for x, y in self._build_path(sample_count)
+        ]
         self._build_arc_table()
         self._align_start_heading()
 

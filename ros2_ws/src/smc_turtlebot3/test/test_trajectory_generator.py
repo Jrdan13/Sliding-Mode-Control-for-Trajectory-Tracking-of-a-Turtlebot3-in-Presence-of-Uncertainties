@@ -61,3 +61,21 @@ def test_speed_scale_reduces_reference_speed_and_increases_duration():
     # The speed profile keeps its transition times fixed, so duration is not
     # expected to scale by exactly 1 / speed_scale.
     assert slow.duration > nominal.duration
+
+
+def test_geometry_scale_scales_path_length_without_changing_shape():
+    nominal = PaperTrajectoryGenerator("figure_eight", geometry_scale=1.0)
+    enlarged = PaperTrajectoryGenerator("figure_eight", geometry_scale=0.40)
+    assert enlarged.length == pytest.approx(0.40 * nominal.length)
+    assert max(abs(x) for x, _ in enlarged.points) == pytest.approx(
+        0.40 * max(abs(x) for x, _ in nominal.points)
+    )
+    assert max(abs(y) for _, y in enlarged.points) == pytest.approx(
+        0.40 * max(abs(y) for _, y in nominal.points)
+    )
+
+
+@pytest.mark.parametrize("scale", [0.0, -0.1, 2.1, float("nan")])
+def test_invalid_geometry_scale_is_rejected(scale):
+    with pytest.raises(ValueError):
+        PaperTrajectoryGenerator("figure_eight", geometry_scale=scale)

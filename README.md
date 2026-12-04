@@ -194,3 +194,95 @@ Before moving the robot, verify /odom and /cmd_vel, ensure there is no competing
 Detailed bringup, safety procedure, perturbation protocol and acceptance criteria: docs/REAL_ROBOT_VALIDATION.md.
 
 **Physical deployment is prepared but not validated until it is built and run on the actual TurtleBot3.** Mass and yaw inertia are provisional estimates; a manually applied push is an unmeasured disturbance. Do not report it as a calibrated force experiment.
+
+
+## Physical TurtleBot3: one-launch live RViz workflow
+
+The physical launch now starts the SMC controller and RViz2 together. Both path topics use reliable transient-local QoS, so RViz receives the latest reference path even if it subscribes after the controller publishes it. The actual path is sampled at 5 Hz and bounded to avoid repeatedly sending a very large Path message.
+
+Default physical setup:
+- figure-eight geometry scale: 0.40 (approximately 1.6 m × 0.8 m from the original 4 m × 2 m reference);
+- reference speed scale: 0.45 (about 0.09 m/s peak before robot velocity limits);
+- initial acquisition offset: 0.15 m;
+- Gazebo wrench injection is disabled on physical hardware.
+
+On the TurtleBot3 Raspberry Pi, start the hardware bringup and leave it running:
+
+```bash
+export ROS_DOMAIN_ID=30
+export TURTLEBOT3_MODEL=burger
+source /opt/ros/humble/setup.bash
+source ~/turtlebot3_ws/install/setup.bash
+ros2 launch turtlebot3_bringup robot.launch.py
+```
+
+On the remote PC, start the combined controller + RViz launch:
+
+```bash
+export ROS_DOMAIN_ID=30
+export TURTLEBOT3_MODEL=burger
+source /opt/ros/humble/setup.bash
+source ~/turtlebot3_ws/install/setup.bash
+cd ~/Sliding-Mode-Control-for-Trajectory-Tracking-of-a-Turtlebot3-in-Presence-of-Uncertainties/ros2_ws
+source install/setup.bash
+ros2 launch smc_turtlebot3 real_robot.launch.py trajectory:=figure_eight
+```
+
+In another PC terminal, verify the ROS graph before starting motion:
+
+```bash
+export ROS_DOMAIN_ID=30
+source /opt/ros/humble/setup.bash
+ros2 node list | grep -E 'smc_controller|smc_live_tracking_view'
+ros2 topic info /smc/reference_path
+ros2 topic info /smc/actual_path
+ros2 topic hz /odom
+```
+
+Both path topics should report one publisher and one subscriber once RViz is connected. Start only after the robot is in a clear test area and an independent physical emergency stop is accessible:
+
+```bash
+ros2 service call /smc/start std_srvs/srv/Trigger "{}"
+```
+
+Stop at any time:
+
+```bash
+ros2 service call /smc/stop std_srvs/srv/Trigger "{}"
+```
+
+For a physical disturbance experiment, apply a small, brief manual push to the robot body while it is tracking, and mark the event in the CSV immediately before the push:
+
+```bash
+ros2 service call /smc/mark_disturbance std_srvs/srv/Trigger "{}"
+```
+
+This service records a five-second disturbance window; it does not generate or measure a physical force. The force columns remain zero for a manual push. The controller's recovery mode attempts to rejoin the forward branch of the reference path and continue to the final point. Start with a gentle push and increase only after reviewing the CSV and confirming the robot remains controllable. Never push near wheels, sensors, or cables.
+
+## Gazebo disturbance experiment
+
+The Gazebo controller configuration enables a scheduled world-frame lateral wrench (0.8 N for 0.35 s at 10 s of trajectory time) on `burger::base_link`. The controller retries while the Gazebo wrench service is not yet available and logs whether Gazebo accepted or rejected the request. Confirm the model/link name in the running Gazebo instance if the service rejects the request.
+
+```bash
+ros2 launch smc_turtlebot3 gazebo_only.launch.py
+```
+
+In a second terminal:
+
+```bash
+ros2 launch smc_turtlebot3 live_view.launch.py use_sim_time:=true
+```
+
+In a third terminal:
+
+```bash
+ros2 launch smc_turtlebot3 controller_only.launch.py trajectory:=figure_eight
+```
+
+Start the run after Gazebo, RViz and the controller are ready:
+
+```bash
+ros2 service call /smc/start std_srvs/srv/Trigger "{}"
+```
+
+The Gazebo disturbance is an external test input, not a physical-robot force command. Do not use the Gazebo disturbance configuration on the real TurtleBot3.
