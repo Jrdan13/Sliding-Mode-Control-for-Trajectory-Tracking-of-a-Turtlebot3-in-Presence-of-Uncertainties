@@ -130,6 +130,7 @@ class SMCControllerNode(Node):
         self.resume_tracking_stable_since = None
         self.odom_stale = False
         self.start_time = None
+        self.experiment_start_wall = None
         self.last_control_time = None
         self.started = False
         self.command_v = 0.0
@@ -211,6 +212,7 @@ class SMCControllerNode(Node):
         x, y, yaw = self.initial_pose
         self.origin = (x + offset * math.cos(yaw), y + offset * math.sin(yaw), yaw)
         self.start_time = None
+        self.experiment_start_wall = time.monotonic()
         self.trajectory_time = 0.0
         self.recovery_target_distance = None
         self.recovery_start_time = None
@@ -586,9 +588,15 @@ class SMCControllerNode(Node):
 
         if self.logger is not None:
             self.logger.write(
-                time_s=self.trajectory_time, phase="recovery",
+                time_s=self.trajectory_time,
+                experiment_time_s=(time.monotonic() - self.experiment_start_wall),
+                trajectory_time_s=self.trajectory_time,
+                phase="recovery",
                 recovery_attempt=self.recovery_attempts,
                 trajectory_progress_s=self.generator._distance_at_time(self.trajectory_time),
+                recovery_target_s=self.recovery_target_distance,
+                recovery_distance_m=distance,
+                recovery_elapsed_s=elapsed_recovery,
                 disturbance_active=int(
                     self.manual_disturbance_until is not None
                     and time.monotonic() <= self.manual_disturbance_until
@@ -606,8 +614,10 @@ class SMCControllerNode(Node):
                 actual_x=self.state.x, actual_y=self.state.y,
                 actual_theta=self.state.theta, x_error=x_error,
                 y_error=y_error, theta_error=theta_error,
-                s1=0.0, s2=0.0, d1=0.0, d2=0.0,
-                k1=0.0, k2=0.0, u1=0.0, u2=0.0,
+                s1=float("nan"), s2=float("nan"),
+                d1=float("nan"), d2=float("nan"),
+                k1=float("nan"), k2=float("nan"),
+                u1=float("nan"), u2=float("nan"),
                 reference_v=0.0, reference_omega=0.0,
                 command_v=self.command_v, command_omega=self.command_w,
             )
@@ -983,9 +993,15 @@ class SMCControllerNode(Node):
         disturbance_torque_z = float(self.get_parameter("disturbance_torque_z").value) if disturbance_active else 0.0
 
         self.logger.write(
-            time_s=elapsed, phase="tracking",
+            time_s=elapsed,
+            experiment_time_s=(time.monotonic() - self.experiment_start_wall),
+            trajectory_time_s=elapsed,
+            phase="tracking",
             recovery_attempt=self.recovery_attempts,
             trajectory_progress_s=self.generator._distance_at_time(elapsed),
+            recovery_target_s=float("nan"),
+            recovery_distance_m=float("nan"),
+            recovery_elapsed_s=float("nan"),
             disturbance_active=disturbance_active,
             disturbance_force_x=disturbance_force_x,
             disturbance_force_y=disturbance_force_y,
