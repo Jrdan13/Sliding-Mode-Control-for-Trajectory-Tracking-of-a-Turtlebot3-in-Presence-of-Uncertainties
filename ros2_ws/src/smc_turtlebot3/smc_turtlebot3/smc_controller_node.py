@@ -54,7 +54,7 @@ class SMCControllerNode(Node):
             "odom_timeout": 0.50, "results_dir": "results",
             "enable_gazebo_disturbance": False,
             "manual_disturbance_marker_duration": 5.0,
-            "auto_disturbance_threshold": 0.08,
+            "auto_disturbance_threshold": 0.05,
             "auto_disturbance_marker_duration": 2.0,
             "disturbance_start": 10.0, "disturbance_duration": 0.75,
             "disturbance_model_name": "burger",
@@ -64,7 +64,7 @@ class SMCControllerNode(Node):
             "disturbance_torque_x": 0.0, "disturbance_torque_y": 0.0,
             "disturbance_torque_z": 0.12,
             "recovery_tolerance": 0.05, "recovery_heading_tolerance": 0.10,
-            "recovery_trigger_position": 0.14, "recovery_trigger_heading": 0.65,
+            "recovery_trigger_position": 0.06, "recovery_trigger_heading": 0.30,
             "recovery_position_tolerance": 0.03,
             "recovery_timeout": 25.0,
             "recovery_episode_timeout": 60.0,
@@ -472,7 +472,7 @@ class SMCControllerNode(Node):
         self-intersections such as the figure-eight crossing.
         """
         current_s = self.generator._distance_at_time(self.trajectory_time)
-        search_start = max(0.0, current_s - 1.50)
+        search_start = max(0.0, current_s - 0.25)
         search_end = self.generator.length
 
         x0, y0, yaw0 = self.origin
@@ -518,9 +518,9 @@ class SMCControllerNode(Node):
             # Progress continuity also prevents jumping across the figure-eight.
             score = (
                 distance
-                + 0.12 * progress_error
-                + 0.18 * reference_heading_error
-                + 0.04 * robot_heading_error
+                + 0.035 * progress_error
+                + 0.15 * reference_heading_error
+                + 0.06 * robot_heading_error
             )
             if score < best_score:
                 best_score = score
@@ -535,7 +535,7 @@ class SMCControllerNode(Node):
 
         # Aim slightly ahead of the projection so the robot rejoins in the
         # direction of travel rather than stopping at an arbitrary path point.
-        target_offset = 0.25 if best_s < self.generator.length - 0.25 else 0.0
+        target_offset = 0.12 if best_s < self.generator.length - 0.12 else 0.0
         target_s = min(self.generator.length, best_s + target_offset)
         self.get_logger().info(
             f"Recovery projection: lateral_distance={best_distance:.3f} m, "
@@ -621,13 +621,13 @@ class SMCControllerNode(Node):
         heading_error = wrap_angle(desired_heading - self.state.theta)
 
         if distance > position_tolerance:
-            max_v = min(0.10, float(self.get_parameter("max_linear_speed").value))
+            max_v = min(0.12, float(self.get_parameter("max_linear_speed").value))
             self.command_v = min(max_v, 0.35 * distance) * max(
                 0.0, math.cos(heading_error)
             )
-            if abs(heading_error) > 0.50:
+            if abs(heading_error) > 0.65:
                 self.command_v = 0.0
-            self.command_w = self.clamp(1.8 * heading_error, 0.65)
+            self.command_w = self.clamp(2.2 * heading_error, 0.75)
         else:
             self.command_v = 0.0
             self.command_w = self.clamp(1.4 * heading_error, 0.45)
