@@ -54,7 +54,7 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument("trajectory", default_value="figure_eight"),
         DeclareLaunchArgument("initial_x_error", default_value="0.50"),
-        DeclareLaunchArgument("trajectory_speed_scale", default_value="0.30"),
+        DeclareLaunchArgument("trajectory_speed_scale", default_value="0.50"),
         DeclareLaunchArgument("trajectory_geometry_scale", default_value="0.50"),
         DeclareLaunchArgument("launch_rviz", default_value="true"),
         controller,
