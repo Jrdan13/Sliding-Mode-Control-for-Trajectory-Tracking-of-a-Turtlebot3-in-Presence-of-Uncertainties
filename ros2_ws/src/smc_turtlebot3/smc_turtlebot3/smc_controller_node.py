@@ -935,6 +935,46 @@ class SMCControllerNode(Node):
                 self.command_v = 0.0
                 self.command_w = 0.0
 
+            if self.logger is not None:
+                error_dx = self.state.x - reference.x
+                error_dy = self.state.y - reference.y
+                ref_c, ref_s = math.cos(reference.theta), math.sin(reference.theta)
+                final_x_error = ref_c * error_dx + ref_s * error_dy
+                final_y_error = -ref_s * error_dx + ref_c * error_dy
+                self.logger.write(
+                    time_s=elapsed,
+                    experiment_time_s=(time.monotonic() - self.experiment_start_wall),
+                    trajectory_time_s=elapsed,
+                    phase="finalizing",
+                    recovery_attempt=self.recovery_attempts,
+                    trajectory_progress_s=self.generator.length,
+                    recovery_target_s=float("nan"),
+                    recovery_distance_m=float("nan"),
+                    recovery_elapsed_s=float("nan"),
+                    disturbance_active=0,
+                    disturbance_force_x=0.0, disturbance_force_y=0.0,
+                    disturbance_force_z=0.0, disturbance_torque_x=0.0,
+                    disturbance_torque_y=0.0, disturbance_torque_z=0.0,
+                    actual_linear_velocity=self.state.linear_velocity,
+                    actual_angular_velocity=self.state.angular_velocity,
+                    disturbance_service_success=int(self.disturbance_service_success),
+                    nominal_command_v=self.command_v,
+                    nominal_command_omega=self.command_w,
+                    trajectory=self.trajectory_name,
+                    reference_x=reference.x, reference_y=reference.y,
+                    reference_theta=reference.theta,
+                    actual_x=self.state.x, actual_y=self.state.y,
+                    actual_theta=self.state.theta,
+                    x_error=final_x_error, y_error=final_y_error,
+                    theta_error=wrap_angle(self.state.theta - reference.theta),
+                    s1=float("nan"), s2=float("nan"),
+                    d1=float("nan"), d2=float("nan"),
+                    k1=float("nan"), k2=float("nan"),
+                    u1=float("nan"), u2=float("nan"),
+                    reference_v=0.0, reference_omega=0.0,
+                    command_v=self.command_v, command_omega=self.command_w,
+                )
+
             self.publish_velocity(self.command_v, self.command_w)
             if (distance_final <= position_tolerance
                     and abs(final_heading_error) <= heading_tolerance
