@@ -4,6 +4,16 @@ ROS 2 Humble project for trajectory tracking with a sliding-mode controller (SMC
 
 > **Validation status:** the software and launch workflows are maintained here, but the latest recovery changes still require a fresh build, automated test run, Gazebo disturbance trial and physical TurtleBot3 trial. Never interpret a successful build or a service response as proof of physical recovery.
 
+## Quick navigation
+
+- [Build and automated tests](#6-get-the-project-and-build)
+- [Gazebo simulation procedure](#7-gazebo-experiment)
+- **[Real TurtleBot3 procedure — Raspberry Pi, PC, RViz, dashboard, physical push and safety stop](#8-physical-turtlebot3-experiment)**
+- [CSV results and analysis](#9-results-and-analysis)
+
+> **Working with the physical robot?** Go directly to [Section 8 — Physical TurtleBot3 experiment](#8-physical-turtlebot3-experiment). It contains separate, copy-paste commands for the Raspberry Pi and the PC. The Gazebo procedure in Section 7 is separate and must not be used to inject disturbances on the real robot.
+
+
 ## 1. Repository layout
 
 ```text
