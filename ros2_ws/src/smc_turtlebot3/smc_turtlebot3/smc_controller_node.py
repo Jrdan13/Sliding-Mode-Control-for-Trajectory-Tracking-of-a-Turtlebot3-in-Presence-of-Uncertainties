@@ -146,6 +146,7 @@ class SMCControllerNode(Node):
         self.manual_disturbance_until = None
         self.manual_disturbance_count = 0
         self.last_auto_disturbance_wall = None
+        self.auto_disturbance_latched = False
         self.enable_gazebo_disturbance = bool(
             self.get_parameter("enable_gazebo_disturbance").value
         )
@@ -235,6 +236,7 @@ class SMCControllerNode(Node):
         self.manual_disturbance_until = None
         self.manual_disturbance_count = 0
         self.last_auto_disturbance_wall = None
+        self.auto_disturbance_latched = False
         self.command_v = 0.0
         self.command_w = 0.0
         self.logger = ExperimentLogger(self.trajectory_name, str(self.get_parameter("results_dir").value))
@@ -854,24 +856,33 @@ class SMCControllerNode(Node):
         position_error = math.hypot(self.state.x - reference.x, self.state.y - reference.y)
         heading_error = abs(wrap_angle(self.state.theta - reference.theta))
         auto_threshold = float(self.get_parameter("auto_disturbance_threshold").value)
+        auto_heading_threshold = float(
+            self.get_parameter("recovery_trigger_heading").value
+        )
         wall_now = time.monotonic()
         marker_duration = float(
             self.get_parameter("auto_disturbance_marker_duration").value
         )
-        if position_error >= auto_threshold:
-            marker_expired = (
-                self.last_auto_disturbance_wall is None
-                or wall_now - self.last_auto_disturbance_wall >= marker_duration
+        disturbance_detected = (
+            position_error >= auto_threshold
+            or heading_error >= auto_heading_threshold
+        )
+        if disturbance_detected and not self.auto_disturbance_latched:
+            self.manual_disturbance_until = wall_now + marker_duration
+            self.manual_disturbance_count += 1
+            self.last_auto_disturbance_wall = wall_now
+            self.auto_disturbance_latched = True
+            self.get_logger().warning(
+                f"ODOMETRY DISTURBANCE DETECTED #{self.manual_disturbance_count}: "
+                f"position_error={position_error:.3f} m, "
+                f"heading_error={heading_error:.3f} rad. "
+                "Event marked from odometry; external force is not measured."
             )
-            if marker_expired:
-                self.manual_disturbance_until = wall_now + marker_duration
-                self.manual_disturbance_count += 1
-                self.last_auto_disturbance_wall = wall_now
-                self.get_logger().warning(
-                    f"ODOMETRY DISTURBANCE DETECTED #{self.manual_disturbance_count}: "
-                    f"tracking position error={position_error:.3f} m. "
-                    "A disturbance event was marked automatically; force is not measured."
-                )
+        elif (
+            position_error < 0.5 * auto_threshold
+            and heading_error < 0.5 * auto_heading_threshold
+        ):
+            self.auto_disturbance_latched = False
 
         trigger_position = float(self.get_parameter("recovery_trigger_position").value)
         trigger_heading = float(self.get_parameter("recovery_trigger_heading").value)
