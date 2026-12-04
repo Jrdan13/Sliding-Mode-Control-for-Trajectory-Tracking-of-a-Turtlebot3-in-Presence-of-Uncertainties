@@ -10,8 +10,9 @@ import matplotlib.pyplot as plt
 from matplotlib.animation import FuncAnimation
 
 
-def newest_csv(folder):
-    files = sorted(glob.glob(str(Path(folder) / "*.csv")), key=os.path.getmtime)
+def newest_csv(folder, trajectory_name):
+    pattern = f"{trajectory_name}_*.csv"
+    files = sorted(glob.glob(str(Path(folder) / pattern)), key=os.path.getmtime)
     return Path(files[-1]) if files else None
 
 
@@ -72,7 +73,7 @@ def main():
 
     def update(_frame):
         nonlocal last_file
-        path = newest_csv(folder)
+        path = newest_csv(folder, trajectory_name)
         rows = load_rows(path)
         if not rows:
             fig.suptitle(f"WAITING FOR CSV — {trajectory_name} | folder: {folder.resolve()}")
@@ -86,7 +87,9 @@ def main():
             current_mark.set_data([], [])
             disturbance_mark.set_data([], [])
 
-        t = as_float(rows, "time_s")
+        t = as_float(rows, "experiment_time_s")
+        if not any(value == value for value in t):
+            t = as_float(rows, "time_s")
         rx, ry = as_float(rows, "reference_x"), as_float(rows, "reference_y")
         x, y = as_float(rows, "actual_x"), as_float(rows, "actual_y")
         ex, ey, et = as_float(rows, "x_error"), as_float(rows, "y_error"), as_float(rows, "theta_error")
@@ -124,9 +127,11 @@ def main():
         ax_path.set_aspect("equal", adjustable="datalim")
 
         n = len(rows)
-        rmsx = (sum(a*a for a in ex if a == a) / n) ** 0.5
-        rmsy = (sum(a*a for a in ey if a == a) / n) ** 0.5
-        rmst = (sum(a*a for a in et if a == a) / n) ** 0.5
+        def finite_rms(values):
+            finite = [value for value in values if value == value]
+            return (sum(value * value for value in finite) / len(finite)) ** 0.5 if finite else float("nan")
+
+        rmsx, rmsy, rmst = finite_rms(ex), finite_rms(ey), finite_rms(et)
         fig.suptitle(
             f"LIVE SMC | {path.name} | t={t[-1]:.2f}s | "
             f"RMS ex={rmsx:.2f}m ey={rmsy:.2f}m eθ={rmst:.2f}rad"
