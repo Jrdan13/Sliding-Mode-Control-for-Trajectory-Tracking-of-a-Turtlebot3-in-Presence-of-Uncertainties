@@ -29,6 +29,7 @@ from smc_turtlebot3.smc_core import (
     ReferenceState, RobotState, SMCParameters, compute_smc, wrap_angle,
 )
 from smc_turtlebot3.trajectory_generator import PaperTrajectoryGenerator
+from smc_turtlebot3.path_recovery import project_to_reference_path
 
 
 def quaternion_to_yaw(q):
@@ -465,81 +466,23 @@ class SMCControllerNode(Node):
         return 0.5 * (low + high)
 
     def find_recovery_target(self):
-        """Project the robot onto the correct forward branch of the path.
-
-        The search covers the remaining path, not only a short fixed window.
-        Distance, tangent-heading agreement and progress continuity disambiguate
-        self-intersections such as the figure-eight crossing.
-        """
+        """Project onto the nearby forward path branch without jumping across loops."""
         current_s = self.generator._distance_at_time(self.trajectory_time)
-        search_start = max(0.0, current_s - 0.25)
-        search_end = self.generator.length
-
-        x0, y0, yaw0 = self.origin
-        dx = self.state.x - x0
-        dy = self.state.y - y0
-        c, sn = math.cos(yaw0), math.sin(yaw0)
-        robot_x = c * dx + sn * dy
-        robot_y = -sn * dx + c * dy
-        robot_heading = wrap_angle(self.state.theta - yaw0)
-        expected_reference = self.reference_at(self.trajectory_time)
-        expected_heading = wrap_angle(expected_reference.theta - yaw0)
-
-        best_score = float("inf")
-        best_s = min(self.generator.length, current_s + 0.20)
-        best_distance = float("inf")
-
-        for index in range(len(self.generator.points) - 1):
-            segment_start = self.generator.distance[index]
-            segment_end = self.generator.distance[index + 1]
-            lo = max(search_start, segment_start)
-            hi = min(search_end, segment_end)
-            if hi <= lo:
-                continue
-
-            ax, ay, _, _ = self.generator._path_at_distance(lo)
-            bx, by, _, _ = self.generator._path_at_distance(hi)
-            vx, vy = bx - ax, by - ay
-            denom = vx * vx + vy * vy
-            fraction = 0.0 if denom <= 1e-12 else (
-                (robot_x - ax) * vx + (robot_y - ay) * vy
-            ) / denom
-            fraction = max(0.0, min(1.0, fraction))
-            px, py = ax + fraction * vx, ay + fraction * vy
-            candidate_s = lo + fraction * (hi - lo)
-            distance = math.hypot(robot_x - px, robot_y - py)
-            _, _, tangent_heading, _ = self.generator._path_at_distance(candidate_s)
-            robot_heading_error = abs(wrap_angle(robot_heading - tangent_heading))
-            reference_heading_error = abs(wrap_angle(expected_heading - tangent_heading))
-            progress_error = abs(candidate_s - current_s)
-
-            # Use the paused reference heading as the primary branch cue:
-            # the robot heading itself may have been changed by the collision.
-            # Progress continuity also prevents jumping across the figure-eight.
-            score = (
-                distance
-                + 0.035 * progress_error
-                + 0.15 * reference_heading_error
-                + 0.06 * robot_heading_error
-            )
-            if score < best_score:
-                best_score = score
-                best_s = candidate_s
-                best_distance = distance
-
-        if not math.isfinite(best_score):
-            self.get_logger().warning(
-                "Path projection failed; selecting a conservative forward recovery point."
-            )
-            best_s = min(self.generator.length, current_s + 0.20)
-
-        # Aim slightly ahead of the projection so the robot rejoins in the
-        # direction of travel rather than stopping at an arbitrary path point.
-        target_offset = 0.12 if best_s < self.generator.length - 0.12 else 0.0
-        target_s = min(self.generator.length, best_s + target_offset)
+        projected_s, projected_distance = project_to_reference_path(
+            self.generator,
+            self.state.x,
+            self.state.y,
+            self.state.theta,
+            self.origin,
+            current_s,
+        )
+        target_offset = (
+            0.12 if projected_s < self.generator.length - 0.12 else 0.0
+        )
+        target_s = min(self.generator.length, projected_s + target_offset)
         self.get_logger().info(
-            f"Recovery projection: lateral_distance={best_distance:.3f} m, "
-            f"projected_s={best_s:.3f} m, target_s={target_s:.3f} m."
+            f"Recovery projection: lateral_distance={projected_distance:.3f} m, "
+            f"projected_s={projected_s:.3f} m, target_s={target_s:.3f} m."
         )
         return target_s
 
