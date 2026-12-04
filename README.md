@@ -1,20 +1,149 @@
-# Sliding-Mode Control for TurtleBot3 Trajectory Tracking
+# Sliding-Mode Control for TurtleBot3 Burger
 
-ROS 2 Humble / Gazebo Classic implementation of the sliding-mode trajectory-tracking method proposed by Solea, Filipescu and Nunes, adapted to a TurtleBot3 Burger.
+ROS 2 Humble project for trajectory tracking with a sliding-mode controller (SMC), single-pass reference trajectories, disturbance detection, path reacquisition and recovery on a TurtleBot3 Burger.
 
-## Active implementation
+> **Validation status:** the software and launch workflows are maintained here, but the latest recovery changes still require a fresh build, automated test run, Gazebo disturbance trial and physical TurtleBot3 trial. Never interpret a successful build or a service response as proof of physical recovery.
 
-The ROS controller calls the paper-based `compute_smc()` law on every control cycle. The SMC acceleration channels are integrated into bounded velocity setpoints because the stock Gazebo Classic Burger differential-drive plugin accepts `geometry_msgs/Twist`, not motor torque. This is an actuator-interface adaptation; it is not direct wheel-torque actuation or an exact reproduction of the PatrolBot PI architecture.
+## 1. Repository layout
 
-The configured Burger model uses R=0.033 m, L=0.080 m, effective mass 1.145 kg and estimated yaw inertia 0.0215 kg m^2. The mass/inertia estimates must be checked against the exact SDF installed in the lab before final reporting.
+```text
+.
+├── README.md
+├── docs/
+│   ├── PAPER_REFERENCE.md
+│   ├── SMC_IMPLEMENTATION_NOTES.md
+│   ├── SCIENTIFIC_METHOD.md
+│   └── REAL_ROBOT_VALIDATION.md
+└── ros2_ws/
+    └── src/
+        └── smc_turtlebot3/
+            ├── config/
+            │   ├── real_robot.yaml
+            │   └── ...
+            ├── launch/
+            │   ├── real_robot.launch.py
+            │   ├── gazebo_only.launch.py
+            │   ├── live_view.launch.py
+            │   ├── controller_only.launch.py
+            │   └── smc_experiment.launch.py
+            ├── smc_turtlebot3/
+            │   ├── smc_core.py
+            │   ├── smc_controller_node.py
+            │   ├── trajectory_generator.py
+            │   ├── path_recovery.py
+            │   ├── data_logger.py
+            │   ├── live_dashboard.py
+            │   └── disturbance_node.py
+            ├── analysis/
+            │   └── analyze_results.py
+            └── test/
+                ├── test_smc_core.py
+                ├── test_trajectory_generator.py
+                └── test_path_recovery.py
+```
 
-## Build and software tests
+### Main modules
+
+| Module | Responsibility |
+|---|---|
+| `smc_core.py` | Paper-based sliding surfaces, equivalent/robust control and SMC calculations |
+| `trajectory_generator.py` | Single-pass figure-eight, circle and reconstructed paper trajectory |
+| `smc_controller_node.py` | ROS 2 state feedback, SMC loop, velocity adapter, start/stop and recovery state machine |
+| `path_recovery.py` | Bounded, progress-aware projection onto the active path branch |
+| `disturbance_node.py` | Gazebo disturbance support |
+| `data_logger.py` | Timestamped CSV logging |
+| `live_dashboard.py` | Live path, error, sliding-surface and command plots |
+| `analyze_results.py` | Offline metrics and figures |
+
+## 2. Controller and platform adaptation
+
+The feedback controller implements the paper's sliding-mode law. Its acceleration channels are integrated into bounded `geometry_msgs/msg/Twist` commands because the standard TurtleBot3 Burger interface accepts velocity setpoints; this project does **not** command direct wheel torque.
+
+The current nominal Burger model values are:
+- mass estimate: 1.145 kg;
+- yaw inertia estimate: 0.0215 kg m²;
+- wheel radius: 0.033 m;
+- half wheel separation: 0.080 m.
+
+Mass and inertia are provisional lumped estimates, not experimentally identified parameters. See [SMC implementation notes](docs/SMC_IMPLEMENTATION_NOTES.md) and [paper reference](docs/PAPER_REFERENCE.md).
+
+## 3. Trajectories and one-pass behavior
+
+Supported trajectory names:
+- `figure_eight` — reconstructed figure-eight path;
+- `circle` — circular reference;
+- `paper_trajectory_2` — second reconstructed path;
+- aliases `trajectory_1` and `trajectory_2`.
+
+The robot begins at a pose separate from the reference start, first acquires the entry point, tracks one complete pass, then stops at the final pose. It must not loop automatically.
+
+Current physical defaults in `config/real_robot.yaml`:
+- geometry scale: 0.50;
+- reference speed scale: 0.50;
+- initial acquisition offset: 0.50 m;
+- max linear speed: 0.16 m/s;
+- max angular speed: 0.85 rad/s.
+
+The launch file exposes these as arguments, so explicit launch arguments override YAML values.
+
+## 4. Disturbance detection and recovery
+
+### Expected state sequence
+
+```text
+IDLE
+  └─ /smc/start → ACQUIRING
+                     └─ entry point reached → TRACKING
+                                                   └─ tracking error threshold crossed
+                                                        → RECOVERY
+                                                             └─ path reacquired and settled
+                                                                  → TRACKING
+                                                                       └─ final pose reached
+                                                                            → IDLE
+```
+
+During recovery:
+1. The reference clock is paused; the controller does not let the reference run away while the robot is displaced.
+2. The robot pose is projected onto a bounded section around the paused path progress. The current projection window permits up to 0.35 m of backtracking and 1.50 m forward search, reducing the risk of jumping to the wrong figure-eight branch.
+3. The robot approaches a point 0.12 m ahead of the projection, aligns with the local path tangent and must remain settled before recovery is declared complete.
+4. The trajectory clock is synchronized to the reacquired path distance. Reference progress is then synchronized with measured forward speed before normal SMC tracking resumes.
+5. The remaining trajectory is followed once, and the robot stops at its final pose.
+
+Current physical recovery thresholds:
+- automatic disturbance event marker: position error ≥ 0.05 m;
+- recovery trigger: position error ≥ 0.06 m or heading error ≥ 0.30 rad;
+- position reacquisition tolerance: 0.035 m;
+- heading tolerance: 0.12 rad;
+- individual recovery approach timeout: 30 s;
+- total recovery episode safety timeout: 90 s.
+
+If recovery cannot be completed within the safety timeout, the controller commands zero velocity. It does not claim successful recovery.
+
+### Two different disturbance methods — do not confuse them
+
+**Gazebo:** an external body wrench can be injected through Gazebo's `/apply_link_wrench` service when the simulation launch explicitly enables it. The model and link name must exist in the running Gazebo world, and the controller log must confirm that Gazebo accepted the request. This is a simulation-only disturbance.
+
+**Physical TurtleBot3:** a gentle lateral push is an unmeasured external disturbance. The robot has no force/torque sensor in this setup. `/smc/mark_disturbance` only adds a time marker to the CSV; it does not push the robot and does not trigger recovery by itself. Recovery is triggered from odometry tracking error. A push too small to produce the configured error thresholds will not trigger recovery.
+
+Never enable Gazebo wrench injection on physical hardware.
+
+## 5. Requirements
+
+- Ubuntu 22.04;
+- ROS 2 Humble;
+- TurtleBot3 Burger ROS 2 packages;
+- Gazebo Classic 11 for simulation;
+- Python 3, Matplotlib and pytest/ament pytest for analysis and tests;
+- PC and TurtleBot3 SBC on the same ROS domain for physical operation.
+
+## 6. Get the project and build
 
 ```bash
 cd ~/Sliding-Mode-Control-for-Trajectory-Tracking-of-a-Turtlebot3-in-Presence-of-Uncertainties
 git fetch origin
 git switch feature/smc-disturbance-recovery
 git pull --ff-only origin feature/smc-disturbance-recovery
+
 cd ros2_ws
 source /opt/ros/humble/setup.bash
 source ~/turtlebot3_ws/install/setup.bash
@@ -24,34 +153,13 @@ colcon test --packages-select smc_turtlebot3
 colcon test-result --verbose
 ```
 
-## Experiment matrix
+Do not proceed to a physical disturbance trial if the build or tests fail.
 
-Nominal SMC:
+## 7. Gazebo experiment
 
-```bash
-ros2 launch smc_turtlebot3 smc_experiment.launch.py trajectory:=figure_eight
-```
+Use separate terminals.
 
-Disturbance rejection (1 N for 0.25 s at 10 s; project extension):
-
-```bash
-ros2 launch smc_turtlebot3 smc_experiment.launch.py trajectory:=figure_eight enable_disturbance:=true
-```
-
-Uncertainty test: the nominal coefficients are printed when the controller starts. For the configured model they are approximately alpha=26.5 and beta=112.8. A 20% uncertainty-bound run is:
-
-```bash
-ros2 launch smc_turtlebot3 smc_experiment.launch.py trajectory:=figure_eight delta_alpha_max:=5.3 delta_beta_max:=22.5
-```
-
-Repeat nominal tracking with `trajectory:=circle` after trajectory 1 has been recorded.
-
-## Four-window experiment workflow
-
-The experiment is deliberately split into four independent terminals. Gazebo, RViz2, the controller/commands, and CSV monitoring are not launched in one combined process.
-
-### Window 1 — Gazebo only
-
+**Terminal 1 — Gazebo**
 ```bash
 source /opt/ros/humble/setup.bash
 source ~/turtlebot3_ws/install/setup.bash
@@ -60,154 +168,45 @@ source install/setup.bash
 ros2 launch smc_turtlebot3 gazebo_only.launch.py
 ```
 
-This window contains only Gazebo and the Burger simulation.
-
-### Window 2 — RViz2 live tracking only
-
+**Terminal 2 — RViz**
 ```bash
 source /opt/ros/humble/setup.bash
 source ~/turtlebot3_ws/install/setup.bash
 cd ~/Sliding-Mode-Control-for-Trajectory-Tracking-of-a-Turtlebot3-in-Presence-of-Uncertainties/ros2_ws
 source install/setup.bash
-ros2 launch smc_turtlebot3 live_view.launch.py
+ros2 launch smc_turtlebot3 live_view.launch.py use_sim_time:=true
 ```
 
-RViz2 displays the Gazebo robot from live TF/robot-description streams, the full reference path on `/smc/reference_path`, and the actual path built from live odometry on `/smc/actual_path`. It is not a post-run plot and does not read the CSV.
-
-### Window 3 — Controller and experiment commands
-
-Start the controller in the background so this terminal remains available for commands:
-
+**Terminal 3 — controller**
 ```bash
 source /opt/ros/humble/setup.bash
 source ~/turtlebot3_ws/install/setup.bash
 cd ~/Sliding-Mode-Control-for-Trajectory-Tracking-of-a-Turtlebot3-in-Presence-of-Uncertainties/ros2_ws
 source install/setup.bash
-ros2 launch smc_turtlebot3 controller_only.launch.py trajectory:=figure_eight > /tmp/smc_controller.log 2>&1 &
+ros2 launch smc_turtlebot3 controller_only.launch.py trajectory:=figure_eight
 ```
 
-Wait until the controller services are ready, then start the experiment:
-
+**Terminal 4 — dashboard**
 ```bash
-until ros2 service list | grep -q '^/smc/start$'; do sleep 1; done
-ros2 service call /smc/start std_srvs/srv/Trigger "{}"
-```
-
-Stop manually at any time:
-
-```bash
-ros2 service call /smc/stop std_srvs/srv/Trigger "{}"
-```
-
-For the circle, launch the controller with `trajectory:=circle` instead. Each reference path is intended to be executed once.
-
-### Window 4 — CSV file updating live
-
-```bash
+source /opt/ros/humble/setup.bash
 cd ~/Sliding-Mode-Control-for-Trajectory-Tracking-of-a-Turtlebot3-in-Presence-of-Uncertainties/ros2_ws
-watch -n 0.5 'f=$(ls -t results/*.csv 2>/dev/null | head -n1); if [ -n "$f" ]; then echo "FILE: $f"; tail -n 10 "$f"; else echo "Waiting for experiment..."; fi'
+source install/setup.bash
+mkdir -p results
+ros2 run smc_turtlebot3 live_dashboard "$PWD/results" figure_eight
 ```
 
-The CSV is written and flushed during the experiment. It is reserved for later numerical analysis; RViz2 does not use it.
-
-`gazebo_only.launch.py`, `live_view.launch.py`, and `controller_only.launch.py` are the separate entry points for this workflow. The older combined `smc_experiment.launch.py` is retained for compatibility but is not used in the four-window workflow.
-## Analyze results
-
-```bash
-python3 ros2_ws/src/smc_turtlebot3/analysis/analyze_results.py results/<experiment-file>.csv
-```
-
-## Scientific limitations
-
-- The path geometry and velocity profiles are approximations reconstructed from the article's figures; the paper does not provide waypoint arrays.
-- Paper controller parameters are retained: gamma1=0.75, gamma2=1.25, gamma0=0.5, q1=q2=0.01, p1=p2=0.1.
-- The PatrolBot mass, wheel radius, wheel spacing and inertia are not reused.
-- The SMC law is active in the feedback loop. The acceleration-to-Twist integrator and saturation limits are TurtleBot3/Gazebo interface adaptations.
-- The disturbance test is a project extension, not a reproduction of a disturbance experiment in the paper.
-- No tracking or robustness result should be claimed until the corresponding Gazebo run and CSV analysis are complete.
-
-See `docs/PAPER_REFERENCE.md`, `docs/SMC_IMPLEMENTATION_NOTES.md` and `docs/SCIENTIFIC_METHOD.md`.
-
-
-## Updated trajectory experiments
-
-The controller now supports two explicit reference paths:
-- `figure_eight`: reconstructed from Trajectory I in Fig. 5 of the paper.
-- `circle`: additional circular experiment for the TurtleBot3 Burger.
-
-After pulling and rebuilding, run one experiment at a time:
-
-```bash
-ros2 launch smc_turtlebot3 smc_experiment.launch.py trajectory:=figure_eight
-```
-
-```bash
-ros2 launch smc_turtlebot3 smc_experiment.launch.py trajectory:=circle
-```
-
-The SMC switching correction has also been fixed so its direction changes with
-the sign of each sliding surface, as required by the reaching law in Eq. (23).
-
-
-## Two-stage simulation workflow
-
-Launching an experiment opens Gazebo with the Burger held stationary and a
-separate analytical dashboard showing the complete reference path, its start
-point and the robot's initial point. The controller waits for an explicit
-service call; it does not start moving automatically.
-
-Start Gazebo and the figure-eight setup:
-
-```bash
-ros2 launch smc_turtlebot3 smc_experiment.launch.py trajectory:=figure_eight
-```
-
-Only after both windows are ready, start tracking:
-
+After Gazebo, RViz, controller and dashboard are ready:
 ```bash
 ros2 service call /smc/start std_srvs/srv/Trigger "{}"
 ```
 
-Stop the robot without closing Gazebo:
+Use the Gazebo disturbance configuration only after confirming the model/link name and service availability. Check the controller output for an explicit Gazebo acceptance message; a configured disturbance is not proof that the service applied it.
 
-```bash
-ros2 service call /smc/stop std_srvs/srv/Trigger "{}"
-```
+## 8. Physical TurtleBot3 experiment
 
-Use `trajectory:=circle` to prepare the circle instead. Each trajectory is executed once and the controller automatically commands zero velocity at the end. `/smc/stop` remains available for an early manual stop.
-The analytical dashboard assumes the default Gazebo Burger spawn pose
-(x=0, y=0, yaw=0) and the configured initial longitudinal offset.
+The Raspberry Pi runs hardware bringup. The PC runs the SMC controller, RViz and dashboard. Both machines must use `ROS_DOMAIN_ID=30`.
 
-
-## Physical TurtleBot3 Burger deployment
-
-The physical controller entry point is separate from Gazebo:
-
-```bash
-ros2 launch smc_turtlebot3 real_robot.launch.py trajectory:=figure_eight
-```
-
-Start the physical robot first on its SBC with TURTLEBOT3_MODEL=burger and ros2 launch turtlebot3_bringup robot.launch.py. The remote PC and robot must use the same ROS 2 domain. The real-robot launch uses wall time, conservative velocity/acceleration limits, a reduced trajectory speed profile, and disables Gazebo wrench services. Gazebo wrench injection is opt-in: the four-window `controller_only.launch.py` explicitly enables it, while the physical launch explicitly disables it. The combined legacy launch uses its separate disturbance node when `enable_disturbance:=true`, avoiding two simultaneous disturbance sources.
-
-Before moving the robot, verify /odom and /cmd_vel, ensure there is no competing velocity publisher, and clear a large test area. The controller provides /smc/start, /smc/stop, and /smc/mark_disturbance. The last service only time-marks an externally applied perturbation in the CSV; it does not apply or measure a force.
-
-Detailed bringup, safety procedure, perturbation protocol and acceptance criteria: docs/REAL_ROBOT_VALIDATION.md.
-
-**Physical deployment is prepared but not validated until it is built and run on the actual TurtleBot3.** Mass and yaw inertia are provisional estimates; a manually applied push is an unmeasured disturbance. Do not report it as a calibrated force experiment.
-
-
-## Physical TurtleBot3: one-launch live RViz workflow
-
-The physical launch now starts the SMC controller and RViz2 together. Both path topics use reliable transient-local QoS, so RViz receives the latest reference path even if it subscribes after the controller publishes it. The actual path is sampled at 5 Hz and bounded to avoid repeatedly sending a very large Path message.
-
-Default physical setup:
-- figure-eight geometry scale: 0.40 (approximately 1.6 m × 0.8 m from the original 4 m × 2 m reference);
-- reference speed scale: 0.45 (about 0.09 m/s peak before robot velocity limits);
-- initial acquisition offset: 0.15 m;
-- Gazebo wrench injection is disabled on physical hardware.
-
-On the TurtleBot3 Raspberry Pi, start the hardware bringup and leave it running:
-
+**On the TurtleBot3 Raspberry Pi — leave this terminal running:**
 ```bash
 export ROS_DOMAIN_ID=30
 export TURTLEBOT3_MODEL=burger
@@ -216,8 +215,7 @@ source ~/turtlebot3_ws/install/setup.bash
 ros2 launch turtlebot3_bringup robot.launch.py
 ```
 
-On the remote PC, start the combined controller + RViz launch:
-
+**On the PC — controller and RViz:**
 ```bash
 export ROS_DOMAIN_ID=30
 export TURTLEBOT3_MODEL=burger
@@ -228,61 +226,74 @@ source install/setup.bash
 ros2 launch smc_turtlebot3 real_robot.launch.py trajectory:=figure_eight
 ```
 
-In another PC terminal, verify the ROS graph before starting motion:
-
+**On the PC — live analytical dashboard:**
 ```bash
 export ROS_DOMAIN_ID=30
 source /opt/ros/humble/setup.bash
-ros2 node list | grep -E 'smc_controller|smc_live_tracking_view'
+source ~/turtlebot3_ws/install/setup.bash
+cd ~/Sliding-Mode-Control-for-Trajectory-Tracking-of-a-Turtlebot3-in-Presence-of-Uncertainties/ros2_ws
+source install/setup.bash
+mkdir -p results
+ros2 run smc_turtlebot3 live_dashboard "$PWD/results" figure_eight
+```
+
+Verify the ROS graph before motion:
+```bash
+export ROS_DOMAIN_ID=30
+ros2 node list
+ros2 topic info /cmd_vel --verbose
+ros2 topic info /odom
 ros2 topic info /smc/reference_path
 ros2 topic info /smc/actual_path
 ros2 topic hz /odom
 ```
 
-Both path topics should report one publisher and one subscriber once RViz is connected. Start only after the robot is in a clear test area and an independent physical emergency stop is accessible:
-
+There must be a live odometry publisher and exactly one intended controller publishing `/cmd_vel`. The two path topics should have the controller as publisher. Start only in a clear area with a hardware emergency stop accessible:
 ```bash
 ros2 service call /smc/start std_srvs/srv/Trigger "{}"
 ```
 
-Stop at any time:
-
-```bash
-ros2 service call /smc/stop std_srvs/srv/Trigger "{}"
-```
-
-For a physical disturbance experiment, apply a small, brief manual push to the robot body while it is tracking, and mark the event in the CSV immediately before the push:
-
+After nominal tracking is stable, a gentle lateral push can be applied to the robot's top plate. Immediately before the push, mark the event:
 ```bash
 ros2 service call /smc/mark_disturbance std_srvs/srv/Trigger "{}"
 ```
 
-This service records a five-second disturbance window; it does not generate or measure a physical force. The force columns remain zero for a manual push. The controller's recovery mode attempts to rejoin the forward branch of the reference path and continue to the final point. Start with a gentle push and increase only after reviewing the CSV and confirming the robot remains controllable. Never push near wheels, sensors, or cables.
-
-## Gazebo disturbance experiment
-
-The Gazebo controller configuration enables a scheduled world-frame lateral wrench (0.8 N for 0.35 s at 10 s of trajectory time) on `burger::base_link`. The controller retries while the Gazebo wrench service is not yet available and logs whether Gazebo accepted or rejected the request. Confirm the model/link name in the running Gazebo instance if the service rejects the request.
-
+This marker is for experiment annotation only. The odometry error must cross the recovery threshold for the controller to enter `RECOVERY`. Keep the test slow, clear and supervised. Stop immediately if the robot behaves unexpectedly:
 ```bash
-ros2 launch smc_turtlebot3 gazebo_only.launch.py
+ros2 service call /smc/stop std_srvs/srv/Trigger "{}"
 ```
 
-In a second terminal:
+The ROS stop service is not a replacement for the hardware emergency stop. Detailed safety procedure: [physical validation protocol](docs/REAL_ROBOT_VALIDATION.md).
 
+## 9. Results and analysis
+
+The controller creates files such as `results/figure_eight_YYYYMMDD_HHMMSS.csv`. The CSV contains the trajectory time, continuous experiment time, phase, recovery attempt, path progress, projection distance, tracking errors, SMC variables, measured odometry velocities, commands and disturbance annotations. SMC surfaces are intentionally recorded as NaN during the geometric recovery controller; they are not falsely reported as zero.
+
+Analyze one run:
 ```bash
-ros2 launch smc_turtlebot3 live_view.launch.py use_sim_time:=true
+python3 src/smc_turtlebot3/analysis/analyze_results.py results/figure_eight_<timestamp>.csv
 ```
 
-In a third terminal:
+The analysis writes a JSON metrics file and trajectory/error/sliding-surface plots beside the CSV. Preserve raw CSVs and do not overwrite trial data.
 
-```bash
-ros2 launch smc_turtlebot3 controller_only.launch.py trajectory:=figure_eight
-```
+A successful recovery trial must show all of the following:
+- a measurable deviation from the reference;
+- a `TRACKING -> RECOVERY` transition;
+- a projection on the correct nearby path branch;
+- a `RECOVERY -> TRACKING` transition;
+- resumed forward progress;
+- completion of the remaining single-pass path;
+- a final stop within the configured position and heading tolerances.
 
-Start the run after Gazebo, RViz and the controller are ready:
+A disturbance marker, a plot, or a successful ROS service call alone does not satisfy these criteria.
 
-```bash
-ros2 service call /smc/start std_srvs/srv/Trigger "{}"
-```
+## 10. Scientific limitations
 
-The Gazebo disturbance is an external test input, not a physical-robot force command. Do not use the Gazebo disturbance configuration on the real TurtleBot3.
+- The path geometry and velocity profiles are reconstructed approximations because the paper does not provide waypoint arrays.
+- The TurtleBot3 Twist interface requires a documented acceleration-to-velocity adapter; this is not direct torque control.
+- The Gazebo disturbance is a project extension, not a reproduction of a specific paper experiment.
+- A manual physical push is unmeasured unless an external force sensor or calibrated fixture is added.
+- The robot mass and inertia are provisional estimates.
+- Do not claim robustness or physical recovery beyond the trials actually completed and analyzed.
+
+See [scientific method](docs/SCIENTIFIC_METHOD.md) and [implementation notes](docs/SMC_IMPLEMENTATION_NOTES.md).
