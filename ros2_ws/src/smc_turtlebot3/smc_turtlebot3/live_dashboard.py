@@ -48,7 +48,7 @@ def main():
 
     # Create artists once. Only their data changes, so the plots visibly grow
     # in real time instead of being cleared/re-rendered from scratch.
-    ref_line, = ax_path.plot([], [], "--", label="Analytical reference", linewidth=1.8)
+    ref_line, = ax_path.plot([], [], "--", label="Controller reference", linewidth=1.8)
     ref_start, = ax_path.plot([], [], "s", markersize=8, label="Reference start")
     robot_line, = ax_path.plot([], [], label="Robot actual path", linewidth=1.8)
     start_mark, = ax_path.plot([], [], "o", markersize=7, label="Robot initial position")
@@ -82,6 +82,7 @@ def main():
                 line.set_data([], [])
             start_mark.set_data([], [])
             current_mark.set_data([], [])
+            disturbance_mark.set_data([], [])
 
         t = as_float(rows, "time_s")
         rx, ry = as_float(rows, "reference_x"), as_float(rows, "reference_y")
