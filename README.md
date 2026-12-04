@@ -2,6 +2,14 @@
 
 ROS 2 Humble project for trajectory tracking with a sliding-mode controller (SMC), single-pass reference trajectories, disturbance detection, path reacquisition and recovery on a TurtleBot3 Burger.
 
+## Simulation demonstration
+
+The following video shows the Gazebo simulation demonstration:
+
+https://github.com/user-attachments/assets/fa02d80a-7546-406f-a040-41f84cc2f1f9
+
+The video is also referenced in the [simulation release](https://github.com/Jrdan13/Sliding-Mode-Control-for-Trajectory-Tracking-of-a-Turtlebot3-in-Presence-of-Uncertainties/releases/tag/simulation).
+
 > **Validation status:** the software and launch workflows are maintained here, but the latest recovery changes still require a fresh build, automated test run, Gazebo disturbance trial and physical TurtleBot3 trial. Never interpret a successful build or a service response as proof of physical recovery.
 
 ## Quick navigation
