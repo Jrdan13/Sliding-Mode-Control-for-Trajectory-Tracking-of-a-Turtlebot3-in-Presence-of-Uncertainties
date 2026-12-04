@@ -8,8 +8,13 @@ import sys
 from pathlib import Path
 
 
+def finite(values):
+    return [value for value in values if math.isfinite(value)]
+
+
 def rms(values):
-    return math.sqrt(statistics.mean(v * v for v in values)) if values else float("nan")
+    data = finite(values)
+    return math.sqrt(statistics.mean(v * v for v in data)) if data else float("nan")
 
 
 def main():
@@ -27,7 +32,12 @@ def main():
         except (KeyError, ValueError) as exc:
             raise SystemExit(f"Missing or invalid CSV column: {key}") from exc
 
-    times = values("time_s")
+    try:
+        times = values("experiment_time_s")
+        if not any(math.isfinite(value) for value in times):
+            raise ValueError("experiment_time_s is empty")
+    except SystemExit:
+        times = values("time_s")
     metrics = {
         "file": str(path),
         "samples": len(rows),
@@ -38,18 +48,27 @@ def main():
     }
     error_keys = ("x_error", "y_error", "theta_error")
     for key in error_keys:
-        data = values(key)
+        data = finite(values(key))
         metrics["tracking_error"][key] = {
             "rms": rms(data),
-            "mean_abs": statistics.mean(abs(v) for v in data),
-            "max_abs": max(abs(v) for v in data),
+            "mean_abs": statistics.mean(abs(v) for v in data) if data else float("nan"),
+            "max_abs": max(abs(v) for v in data) if data else float("nan"),
+            "valid_samples": len(data),
         }
     for key in ("s1", "s2"):
-        data = values(key)
-        metrics["sliding_surfaces"][key] = {"rms": rms(data), "max_abs": max(abs(v) for v in data)}
+        data = finite(values(key))
+        metrics["sliding_surfaces"][key] = {
+            "rms": rms(data),
+            "max_abs": max(abs(v) for v in data) if data else float("nan"),
+            "valid_samples": len(data),
+        }
     for key in ("u1", "u2", "command_v", "command_omega"):
-        data = values(key)
-        metrics["control_effort"][key] = {"rms": rms(data), "max_abs": max(abs(v) for v in data)}
+        data = finite(values(key))
+        metrics["control_effort"][key] = {
+            "rms": rms(data),
+            "max_abs": max(abs(v) for v in data) if data else float("nan"),
+            "valid_samples": len(data),
+        }
 
     settling = None
     for i, row in enumerate(rows):
@@ -62,6 +81,16 @@ def main():
             settling = times[i]
             break
     metrics["settling_time_s_5cm_5deg"] = settling
+    metrics["phase_sample_counts"] = {
+        phase: sum(1 for row in rows if row.get("phase") == phase)
+        for phase in sorted({row.get("phase", "unknown") for row in rows})
+    }
+    recovery_times = finite(values("recovery_elapsed_s")) if "recovery_elapsed_s" in rows[0] else []
+    metrics["recovery"] = {
+        "attempts": max((int(float(row.get("recovery_attempt", 0) or 0)) for row in rows), default=0),
+        "max_single_attempt_duration_s": max(recovery_times) if recovery_times else 0.0,
+        "samples": metrics["phase_sample_counts"].get("recovery", 0),
+    }
 
     disturbance_indices = [
         i for i, row in enumerate(rows)
