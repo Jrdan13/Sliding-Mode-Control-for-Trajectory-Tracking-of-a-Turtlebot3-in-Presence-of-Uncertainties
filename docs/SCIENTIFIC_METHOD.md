@@ -1,45 +1,106 @@
 # Scientific method and experimental protocol
 
-## Purpose
+## 1. Objective
 
-This project implements and evaluates a sliding-mode trajectory-tracking controller on a simulated differential-drive TurtleBot3. The implementation is to be developed from the reference publication, then adapted only where required by the robot model and ROS/Gazebo interfaces.
+Implement and evaluate a paper-based sliding-mode trajectory-tracking controller on a differential-drive TurtleBot3 Burger. The project separates:
+- the equations transcribed from the publication;
+- the TurtleBot3 actuator/interface adaptation;
+- trajectory reconstruction;
+- disturbance injection or physical disturbance annotation;
+- path recovery and experiment analysis.
 
-## Separation of reference and implementation
+Do not describe a project adaptation as a result reported by the paper.
 
-The publication's equations, assumptions, parameter definitions, and experimental settings must be transcribed from the paper itself and cited by equation, section, or figure number in the implementation notes. TurtleBot3-specific adaptations must be labelled as adaptations. Do not silently substitute a different controller.
+## 2. Paper-to-code traceability
 
-Before coding the control law, create an equation-to-code traceability table containing:
-- publication equation/section;
-- mathematical expression and variable definitions;
-- assumptions and required signals;
-- corresponding source file/function;
-- any TurtleBot3-specific adaptation and its justification.
+The primary source and equation transcription are documented in [PAPER_REFERENCE.md](PAPER_REFERENCE.md). The implementation is organized as follows:
 
-## Experiment 1: initial-condition convergence
+| Scientific element | Code |
+|---|---|
+| Sliding surfaces, reaching law, equivalent and robust control | `smc_turtlebot3/smc_core.py` |
+| Reference paths and speed profiles | `smc_turtlebot3/trajectory_generator.py` |
+| Closed-loop ROS controller and velocity adapter | `smc_turtlebot3/smc_controller_node.py` |
+| Progress-consistent path projection during recovery | `smc_turtlebot3/path_recovery.py` |
+| CSV logging and quantitative analysis | `smc_turtlebot3/data_logger.py`, `analysis/analyze_results.py` |
 
-The reference trajectory generator and robot initial pose are independent.
+The paper's dynamic inputs are not published directly as `Twist`. The standard TurtleBot3 interface accepts velocity setpoints, so the project integrates bounded acceleration commands into velocity setpoints. This is a platform adaptation, not direct wheel-torque actuation.
 
-The robot must spawn at a configurable pose close to, but not equal to, the initial reference pose. The initial tracking error must be nonzero and recorded. The controller starts without teleporting the robot onto the reference path. Success is assessed from the measured tracking errors and trajectory plots, not visual impression alone.
+## 3. Experiment A — initial-condition convergence
+
+The robot initial pose and reference trajectory are independent. The physical configuration places the reference start 0.50 m ahead of the measured initial robot pose. The controller first acquires the entry point; it must not teleport the robot or initialize its odometry on the reference.
 
 Record:
-- reference pose and velocity;
-- robot odometry pose and velocity;
-- longitudinal, lateral, and heading tracking errors (as defined by the paper);
-- controller surfaces and commands, where applicable;
-- convergence time and steady-state error metrics.
+- initial robot and reference poses;
+- acquisition duration;
+- longitudinal, lateral and heading errors;
+- actual and reference paths;
+- SMC surfaces and command signals;
+- convergence and final stopping errors.
 
-## Experiment 2: external disturbance rejection
+## 4. Experiment B — disturbance rejection and recovery
 
-First allow nominal tracking to become established. Then apply a documented, time-bounded physical disturbance through the simulator. Do not simulate a disturbance by directly editing the robot pose or by changing the reference trajectory.
+### Gazebo experiment
 
-Record the disturbance start/end time, force direction and magnitude, robot deviation, peak tracking error, recovery time, and residual tracking error. Verify that the robot deviates and subsequently returns toward the reference trajectory under closed-loop control.
+Apply a finite-duration body wrench through Gazebo's `ApplyLinkWrench` service after nominal tracking is established. This is a project extension, not a reproduction of a specific disturbance trial in the paper. Confirm that Gazebo accepted the service request and record the force/torque, duration and model/link used. Do not edit the robot pose to imitate a disturbance.
 
-The exact Gazebo Classic mechanism for applying force will be selected after verifying the installed Gazebo and ROS integration versions.
+### Physical experiment
 
-## Experiment 3: model uncertainty
+Apply a gentle lateral push to the real robot only after a nominal run succeeds. The robot has no force/torque sensor, so the push is unmeasured. The `/smc/mark_disturbance` service records an annotation in the CSV; it does not apply or measure force and does not itself trigger recovery.
 
-Vary selected model parameters or simulated conditions one at a time and document the nominal and perturbed values. Compare tracking error, control effort, and recovery behavior. Do not claim robustness beyond the tested uncertainty range.
+The controller detects deviation using odometry tracking error. Current configured event and recovery thresholds are in `config/real_robot.yaml`. A push too small to cross the recovery thresholds is not a valid recovery test.
 
-## Reproducibility
+### Recovery success criteria
 
-Every run should save its configuration, random seed (if used), software versions, ROS bag or raw CSV data, and generated plots. Results are not considered validated until the simulation has actually run and the recorded data have been inspected.
+A successful recovery must demonstrate every stage:
+1. a measurable robot deviation from the reference;
+2. transition from `TRACKING` to `RECOVERY`;
+3. projection onto the correct local branch near the paused path progress;
+4. physical return to the path and heading tolerances;
+5. transition from `RECOVERY` back to `TRACKING`;
+6. resumed forward progress without restarting the trajectory;
+7. completion of the remaining one-pass path and a final stop.
+
+The recovery algorithm pauses the reference clock, projects onto a bounded path-distance window, approaches a point ahead of the projection, waits for a settled pose, then synchronizes the reference clock with measured forward speed. A recovery timeout commands zero velocity; it is a safe failure, not a successful result.
+
+## 5. Experiment C — model uncertainty
+
+Vary mass/inertia estimates or physically justified simulated parameters one at a time. Record nominal and perturbed values. Compare tracking error, control effort and recovery behavior under identical trajectories and initial conditions.
+
+The current mass and yaw inertia values are provisional estimates. Do not claim quantitative model robustness until they are identified or their uncertainty range is justified.
+
+## 6. Logging and metrics
+
+Each CSV preserves:
+- continuous experiment time and trajectory-reference time separately;
+- controller phase and recovery attempt;
+- path progress, projection target and recovery distance/time;
+- actual/reference pose and tracking errors;
+- SMC surfaces and control channels during SMC tracking;
+- measured velocities and commanded velocities;
+- disturbance markers and Gazebo service status.
+
+During geometric recovery, SMC surfaces are not active and are logged as NaN rather than misleading zeros.
+
+For each run, report:
+- position and heading RMSE and peak error;
+- settling time;
+- peak sliding surfaces during SMC tracking;
+- command effort;
+- number and duration of recovery attempts;
+- whether the correct branch was reacquired;
+- whether the remaining path was completed and the robot stopped;
+- perturbation type and whether its magnitude was measured.
+
+Keep raw CSV files and generated plots. A run is not validated until its physical/simulation behavior and numerical data agree.
+
+## 7. Reproducibility and reporting
+
+Record software commit, ROS distribution, robot model, trajectory and scales, speed/acceleration limits, battery/payload, floor, perturbation protocol and trial number. Preserve failed trials as well as successful ones.
+
+Separate claims into:
+- results reproduced from the publication;
+- Gazebo results obtained in this project;
+- physical TurtleBot3 results obtained in this project;
+- unvalidated hypotheses or engineering adaptations.
+
+Never claim a physical recovery, calibrated force or robustness range without the corresponding measured trial and data.
