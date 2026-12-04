@@ -1,113 +1,224 @@
-# Physical TurtleBot3 Burger deployment and validation
+# Physical TurtleBot3 Burger validation protocol
 
-## What this launch does
+This document is the operational procedure for the real robot. The simulation disturbance injector must never be used on physical hardware.
 
-The real_robot.launch.py entry point starts only the SMC controller. It does not start Gazebo, does not command a Gazebo wrench, and sets use_sim_time to false. It expects a physical TurtleBot3 bringup to be running and publishing odometry.
+## 1. Physical setup and configuration
 
-The physical configuration is intentionally conservative:
-- trajectory speed scale: 0.60;
-- maximum commanded linear speed: 0.14 m/s;
-- maximum commanded angular speed: 0.80 rad/s;
-- linear/angular acceleration limits: 0.30 m/s² and 1.20 rad/s²;
-- initial trajectory offset: 0.30 m;
-- 20% initial uncertainty bounds for the nominal dynamic coefficients.
+- Robot: TurtleBot3 Burger with ROS 2 Humble bringup on its Raspberry Pi/SBC.
+- Remote computer: Ubuntu 22.04 and ROS 2 Humble.
+- ROS domain: `ROS_DOMAIN_ID=30` on both machines.
+- Model: `TURTLEBOT3_MODEL=burger`.
+- Active controller configuration: `config/real_robot.yaml`.
 
-The values for effective mass (1.145 kg) and yaw inertia (0.0215 kg m²) are initial model estimates, not measured physical parameters. Record the robot's actual payload and battery configuration and identify/calibrate the dynamics before making quantitative claims about model uncertainty or robustness.
+Current configured physical experiment:
+- trajectory: `figure_eight`;
+- geometry scale: 0.50;
+- reference speed scale: 0.50;
+- acquisition offset: 0.50 m;
+- maximum linear speed: 0.16 m/s;
+- maximum angular speed: 0.85 rad/s;
+- maximum linear acceleration: 0.35 m/s²;
+- maximum angular acceleration: 1.40 rad/s²;
+- automatic disturbance marker threshold: 0.05 m;
+- recovery trigger: position error 0.06 m or heading error 0.30 rad;
+- recovery position tolerance: 0.035 m;
+- recovery heading tolerance: 0.12 rad;
+- recovery approach timeout: 30 s;
+- recovery episode safety timeout: 90 s.
 
-## 1. Physical robot bringup
+These are software configuration values, not proof of safe behavior on every floor, battery state or robot payload. Start at low speed in a controlled area and reduce the configured limits if the observed robot response requires it.
 
-On the TurtleBot3's Raspberry Pi / SBC, use the same ROS 2 distribution and domain as the remote PC:
+The effective mass (1.145 kg) and yaw inertia (0.0215 kg m²) are provisional lumped estimates. They are not experimentally identified.
+
+## 2. Bringup
+
+On the Raspberry Pi, leave the hardware bringup running:
 
 ```bash
-source /opt/ros/humble/setup.bash
+export ROS_DOMAIN_ID=30
 export TURTLEBOT3_MODEL=burger
-export ROS_DOMAIN_ID=0
+source /opt/ros/humble/setup.bash
+source ~/turtlebot3_ws/install/setup.bash
 ros2 launch turtlebot3_bringup robot.launch.py
 ```
 
-The TurtleBot3 Humble Burger configuration uses a wheel radius of 0.033 m and wheel separation of 0.160 m. The controller therefore uses a half separation of 0.080 m. Check the actual robot configuration and firmware before the experiment.
-
-On the remote PC, source ROS 2 and the project workspace, and use the same ROS_DOMAIN_ID:
+On the PC, build the latest branch:
 
 ```bash
+cd ~/Sliding-Mode-Control-for-Trajectory-Tracking-of-a-Turtlebot3-in-Presence-of-Uncertainties
+git switch feature/smc-disturbance-recovery
+git pull --ff-only origin feature/smc-disturbance-recovery
+cd ros2_ws
 source /opt/ros/humble/setup.bash
+source ~/turtlebot3_ws/install/setup.bash
+colcon build --packages-select smc_turtlebot3 --symlink-install
+source install/setup.bash
+colcon test --packages-select smc_turtlebot3
+colcon test-result --verbose
+```
+
+Do not test physical recovery if build or tests fail.
+
+## 3. Pre-motion checks
+
+On the PC, source the workspace and confirm that ROS sees the robot:
+
+```bash
+export ROS_DOMAIN_ID=30
+export TURTLEBOT3_MODEL=burger
+source /opt/ros/humble/setup.bash
+source ~/turtlebot3_ws/install/setup.bash
 cd ~/Sliding-Mode-Control-for-Trajectory-Tracking-of-a-Turtlebot3-in-Presence-of-Uncertainties/ros2_ws
 source install/setup.bash
-export ROS_DOMAIN_ID=0
-```
 
-Before starting the controller, verify that the real robot is publishing odometry and that the velocity command topic has the expected type:
-
-```bash
-ros2 topic info /odom -v
+ros2 topic info /odom --verbose
 ros2 topic echo /odom --once
-ros2 topic info /cmd_vel -v
+ros2 topic info /cmd_vel --verbose
 ```
 
-For ROS 2 Humble TurtleBot3 Burger, the standard bringup configuration uses geometry_msgs/msg/Twist on /cmd_vel. Do not run this controller if another controller, teleoperation node, or navigation stack is also publishing velocity commands.
+Requirements:
+- odometry is live and pose/velocity values are plausible;
+- `/cmd_vel` is `geometry_msgs/msg/Twist`;
+- no teleoperation, navigation stack or second controller is publishing conflicting velocity commands;
+- wheels, sensors and cables are clear;
+- a physical emergency stop is accessible to the operator;
+- the figure-eight area and stopping clearance are free of people, stairs and obstacles.
 
-## 2. Safe initial run (no deliberate perturbation)
+The ROS stop service is not an emergency stop.
 
-Put the robot on a level, open floor with at least 5 m by 3 m of clear space for the figure-eight path, plus additional stopping clearance. Keep people, cables, stairs and fragile objects outside the test area. Keep an operator beside the hardware emergency stop.
+## 4. Launch controller, RViz and dashboard
 
-Start the controller:
+The physical launch starts the controller and RViz2 together. It disables Gazebo wrench injection:
 
 ```bash
 ros2 launch smc_turtlebot3 real_robot.launch.py trajectory:=figure_eight
 ```
 
-The node must report that odometry has been acquired and that it is ready. Check that the actual pose, yaw, and measured velocities are sensible. Start only when the robot is in the intended initial position and heading:
+In another PC terminal, start the live dashboard before starting the run:
+
+```bash
+export ROS_DOMAIN_ID=30
+source /opt/ros/humble/setup.bash
+source ~/turtlebot3_ws/install/setup.bash
+cd ~/Sliding-Mode-Control-for-Trajectory-Tracking-of-a-Turtlebot3-in-Presence-of-Uncertainties/ros2_ws
+source install/setup.bash
+mkdir -p results
+ros2 run smc_turtlebot3 live_dashboard "$PWD/results" figure_eight
+```
+
+Verify the ROS graph:
+
+```bash
+ros2 node list
+ros2 topic info /smc/reference_path
+ros2 topic info /smc/actual_path
+ros2 topic hz /odom
+```
+
+The controller should publish both path topics and receive odometry. RViz Fixed Frame is `odom`.
+
+## 5. Nominal single-pass test
+
+Start only after the robot is in the intended position and heading:
 
 ```bash
 ros2 service call /smc/start std_srvs/srv/Trigger "{}"
 ```
 
-The robot first moves to the separate path entry point and then executes one figure-eight pass. Stop immediately if it moves in an unexpected direction, if odometry jumps, or if the safety area is compromised:
+Expected sequence:
+1. Controller acquires the initial odometry pose.
+2. It creates a reference start point 0.50 m ahead of the robot's initial pose.
+3. The robot drives to the trajectory entry point.
+4. The SMC tracks one complete figure-eight.
+5. The robot reaches the final reference pose and stops.
+
+First complete this run without any deliberate perturbation. Confirm that the robot moves in the expected direction and that RViz and the CSV update. Stop immediately if odometry jumps or the robot behaves unexpectedly:
 
 ```bash
 ros2 service call /smc/stop std_srvs/srv/Trigger "{}"
 ```
 
-The physical emergency stop takes priority over ROS services.
+## 6. Physical disturbance and recovery test
 
-## 3. Physical perturbation and recovery test
+The TurtleBot3 setup has no force/torque sensor. A hand-applied push is therefore an **unmeasured external disturbance**. The controller detects the resulting tracking error in odometry; it does not measure the applied force.
 
-The robot has no force/torque sensor in this project. A hand-applied push or soft-foam contact is therefore an unmeasured external disturbance, not a calibrated force input. Do not report a force magnitude for it.
-
-Only after the nominal run succeeds:
-1. Use a soft, lightweight, removable foam obstacle or a gentle lateral push on the top plate. Never use a rigid wall, a sharp object, or a force that can tip the robot.
-2. Keep the speed low and have a second person ready at the hardware emergency stop.
-3. Immediately before the perturbation, mark its time window in the CSV:
+Only proceed after the nominal run succeeds:
+1. Keep the robot at the configured low speed, on a level and clear surface.
+2. Have an operator ready at the physical emergency stop.
+3. During established tracking, call the annotation service immediately before a gentle lateral push on the top plate:
 
    ```bash
    ros2 service call /smc/mark_disturbance std_srvs/srv/Trigger "{}"
    ```
 
-   The marker lasts five seconds by default. It records that an external perturbation was applied; it does not apply a force and does not measure its magnitude.
-4. If a soft obstacle blocks the robot, remove it completely after contact. Do not expect the controller to drive through a remaining obstruction.
-5. Observe whether the robot pauses reference progression, projects onto the correct forward branch, reacquires the path, resumes motion and reaches the final point.
-6. Save the CSV and note the perturbation type, marker time, obstacle location, battery/payload, floor and trial number.
+4. Apply a small, brief, lateral push that does not risk tipping the robot. Do not push near the wheels, sensors or cables.
+5. Release the robot and observe the controller and RViz.
 
-Repeat with increasing perturbation severity only when the previous level is safe and the robot has recovered reliably. Do not deliberately tip, lift, stall or mechanically overload the robot.
+The marker service only marks a five-second window in the CSV. It does not apply a force and does not itself trigger recovery.
 
-## 4. Data and acceptance criteria
+The current controller detects an automatic event at 0.05 m position error. Recovery starts at 0.06 m position error or 0.30 rad heading error. A puff of air or a very small push may not move the robot enough to cross these thresholds.
 
-For every trial, preserve the original CSV. Report at least:
-- position RMSE and maximum position error during nominal tracking;
-- heading RMSE and maximum heading error;
-- number of recovery entries;
-- whether recovery reached the reference again;
-- time spent in recovery;
-- whether the full path was completed and the robot stopped at the final point;
-- perturbation type and whether it was measured or only time-marked.
+### Required controller log sequence
 
-A trial is a successful recovery only if the robot returns to the correct branch, resumes forward progress, completes the remaining trajectory and stops within the configured final pose tolerance. A service response alone is not evidence that the physical disturbance was applied or that recovery succeeded.
+```text
+ODOMETRY DISTURBANCE DETECTED
+TRACKING -> RECOVERY
+Recovery projection: lateral_distance=...
+RECOVERY -> TRACKING
+Recovery handoff complete
+Trajectory completed and robot stopped
+```
 
-## 5. Important limitations
+A timeout or a repeated recovery replan is not a successful recovery. If the robot cannot rejoin safely, it must stop and be inspected.
 
-- The stock TurtleBot3 OpenCR bringup is a velocity-command interface. This project sends bounded Twist velocity setpoints; it does not command direct wheel torque.
-- The Gazebo ApplyLinkWrench disturbance is disabled in this launch. It must never be described as a real-robot force disturbance.
-- A manually applied physical perturbation is not force-calibrated. A calibrated disturbance requires an instrumented fixture or force sensor.
-- The current mass and yaw inertia are provisional estimates. Identify them for the actual robot, battery and payload before claiming quantitative model robustness.
-- A single recovery episode is bounded to 60 s by default. If the path remains blocked or reacquisition is impossible, the controller commands zero velocity and requires the operator to inspect the robot before restarting.
-- No physical result can be claimed until the experiment is run on the actual robot and its CSV is analyzed.
+### Recovery logic
+
+- Freeze the trajectory clock while the robot is displaced.
+- Project the robot onto a bounded path window around the paused progress (0.35 m backward and 1.50 m forward).
+- Use path progress and tangent direction to reduce incorrect branch selection at the figure-eight crossing.
+- Approach a point 0.12 m ahead of the projection.
+- Require position, heading and measured velocity to settle before resuming.
+- Synchronize reference progress to measured forward speed after the handoff.
+- Continue the remaining one-pass trajectory and stop at its endpoint.
+
+The bounded projection is designed to avoid jumping to a distant loop, but it still requires testing under the actual displacement magnitudes and odometry quality.
+
+## 7. Data and acceptance criteria
+
+Each experiment writes a timestamped CSV in `ros2_ws/results/`. Preserve every raw file. New fields include:
+- `experiment_time_s`: continuous wall-clock experiment timeline, including recovery pauses;
+- `trajectory_time_s`: reference clock, which pauses during recovery;
+- `phase`: acquisition, tracking or recovery;
+- `recovery_attempt`, `recovery_target_s`, `recovery_distance_m`, `recovery_elapsed_s`;
+- actual and reference poses, tracking errors, SMC surfaces, commands and measured velocities;
+- disturbance marker and Gazebo service status.
+
+SMC sliding-surface fields are NaN during geometric recovery because the SMC law is not the active recovery regulator. They must not be interpreted as zero.
+
+A physical trial is accepted as a successful disturbance recovery only if all of these are observed:
+1. Robot measurably deviates from the reference.
+2. Controller enters `RECOVERY`.
+3. Projection is on the correct local branch.
+4. Robot returns within the configured path/heading tolerances.
+5. Controller logs `RECOVERY -> TRACKING`.
+6. Forward progress resumes without resetting to the beginning.
+7. Robot completes the remaining trajectory once and stops at the endpoint.
+
+A service response, a disturbance marker, or a successful software test is not sufficient evidence. Report the applied push as unmeasured unless a force sensor or calibrated fixture is used.
+
+Analyze a run:
+
+```bash
+python3 src/smc_turtlebot3/analysis/analyze_results.py results/<experiment-file>.csv
+```
+
+## 8. Safety and limits
+
+- Never enable Gazebo wrench injection on physical hardware.
+- Never run two publishers that compete on `/cmd_vel`.
+- Do not use a rigid obstacle or a push that could tip, stall or damage the robot.
+- Keep a physical emergency stop within immediate reach.
+- If the robot moves unexpectedly, stop it physically first.
+- The configured recovery timeouts are safety bounds, not guaranteed convergence times.
+- The controller uses Twist velocity setpoints, not direct motor torque.
+- No physical performance claim should be made until the CSV and observed motion meet the acceptance criteria.
