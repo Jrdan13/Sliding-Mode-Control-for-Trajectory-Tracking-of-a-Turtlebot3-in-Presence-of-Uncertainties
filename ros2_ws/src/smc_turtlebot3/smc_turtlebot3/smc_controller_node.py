@@ -22,6 +22,7 @@ except ImportError:
     ApplyLinkWrench = None
     LinkRequest = None
 from nav_msgs.msg import Odometry, Path
+from visualization_msgs.msg import Marker
 from rclpy.node import Node
 
 from smc_turtlebot3.data_logger import ExperimentLogger
@@ -103,6 +104,7 @@ class SMCControllerNode(Node):
         )
         self.publisher = self.create_publisher(Twist, str(self.get_parameter("cmd_vel_topic").value), 10)
         self.reference_publisher = self.create_publisher(PoseStamped, "/smc/reference_pose", 10)
+        self.follow_point_publisher = self.create_publisher(Marker, "/smc/follow_point", 10)
         path_qos = QoSProfile(
             history=HistoryPolicy.KEEP_LAST,
             depth=1,
@@ -411,6 +413,25 @@ class SMCControllerNode(Node):
         reference_msg.pose.orientation.z = math.sin(reference_theta / 2.0)
         reference_msg.pose.orientation.w = math.cos(reference_theta / 2.0)
         self.reference_publisher.publish(reference_msg)
+
+        # The red sphere is the virtual point currently followed by the robot.
+        # It follows the reference clock and freezes during recovery.
+        follow_marker = Marker()
+        follow_marker.header.stamp = now.to_msg()
+        follow_marker.header.frame_id = "odom"
+        follow_marker.ns = "smc_reference"
+        follow_marker.id = 0
+        follow_marker.type = Marker.SPHERE
+        follow_marker.action = Marker.ADD
+        follow_marker.pose = reference_msg.pose
+        follow_marker.scale.x = 0.14
+        follow_marker.scale.y = 0.14
+        follow_marker.scale.z = 0.14
+        follow_marker.color.r = 1.0
+        follow_marker.color.g = 0.0
+        follow_marker.color.b = 0.0
+        follow_marker.color.a = 1.0
+        self.follow_point_publisher.publish(follow_marker)
 
         rate = max(1.0, float(self.get_parameter("live_path_publish_rate").value))
         period_ns = int(1e9 / rate)
