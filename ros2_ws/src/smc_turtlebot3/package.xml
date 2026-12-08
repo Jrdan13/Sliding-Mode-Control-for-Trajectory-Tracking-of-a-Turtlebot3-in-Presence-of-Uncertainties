@@ -3,7 +3,7 @@
   <name>smc_turtlebot3</name>
   <version>0.2.0</version>
   <description>ROS 2 sliding-mode trajectory tracking and recovery experiments for TurtleBot3 Burger in simulation and on hardware.</description>
-  <maintainer email="maintainer@example.com">Project Maintainer</maintainer>
+  <maintainer email="179725867+Jrdan13@users.noreply.github.com">Jordan Tcheutchoua Fogang</maintainer>
   <license>MIT</license>
   <buildtool_depend>ament_python</buildtool_depend>
   <exec_depend>rclpy</exec_depend>
