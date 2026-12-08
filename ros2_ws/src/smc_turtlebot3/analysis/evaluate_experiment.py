@@ -30,9 +30,40 @@ def load_rows(path):
                 values = {key: float(row[key]) for key in REQUIRED}
             except (TypeError, ValueError):
                 raise ValueError(f"Invalid numeric value at CSV line {line_number}")
-            if not all(math.isfinite(value) for value in values.values()):
-                raise ValueError(f"Non-finite value at CSV line {line_number}")
-            values["disturbance_active"] = int(float(row.get("disturbance_active", 0) or 0))
+
+            phase = (row.get("phase") or "tracking").strip().lower()
+            for key, value in values.items():
+                if math.isfinite(value):
+                    continue
+                # SMC surfaces are intentionally undefined while the
+                # geometric recovery/final-pose controller is active.
+                if key in ("s1", "s2") and math.isnan(value) and phase in ("recovery", "finalizing"):
+                    continue
+                raise ValueError(
+                    f"Non-finite value in {key} at CSV line {line_number} (phase={phase})"
+                )
+
+            # time_s is the paused trajectory clock. Prefer experiment_time_s
+            # for plots and duration metrics so recovery time is represented.
+            experiment_time = row.get("experiment_time_s", "")
+            if experiment_time not in (None, ""):
+                try:
+                    values["time_s"] = float(experiment_time)
+                except (TypeError, ValueError):
+                    raise ValueError(
+                        f"Invalid experiment_time_s at CSV line {line_number}"
+                    )
+            if not math.isfinite(values["time_s"]):
+                raise ValueError(f"Non-finite time at CSV line {line_number}")
+
+            try:
+                values["disturbance_active"] = int(
+                    float(row.get("disturbance_active", 0) or 0)
+                )
+            except (TypeError, ValueError):
+                raise ValueError(
+                    f"Invalid disturbance_active value at CSV line {line_number}"
+                )
             rows.append(values)
     if len(rows) < 2:
         raise ValueError("At least two valid data samples are required.")
