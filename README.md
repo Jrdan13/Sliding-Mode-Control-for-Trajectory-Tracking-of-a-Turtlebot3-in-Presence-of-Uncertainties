@@ -36,10 +36,21 @@ The [simulation release](https://github.com/Jrdan13/Sliding-Mode-Control-for-Tra
 .
 ├── README.md
 ├── docs/
+│   ├── README.md
+│   ├── PROJECT_STATUS.md
 │   ├── PAPER_REFERENCE.md
 │   ├── SMC_IMPLEMENTATION_NOTES.md
+│   ├── PAPER_TRAJECTORIES.md
 │   ├── SCIENTIFIC_METHOD.md
-│   └── REAL_ROBOT_VALIDATION.md
+│   ├── REAL_ROBOT_VALIDATION.md
+│   ├── DISTURBANCE_EXPERIMENT.md
+│   ├── ENVIRONMENT.md
+│   └── IMPLEMENTATION_PLAN.md
+├── media/
+│   ├── README.md
+│   ├── videos/README.md
+│   ├── screenshots/README.md
+│   └── plots/README.md
 └── ros2_ws/
     └── src/
         └── smc_turtlebot3/
