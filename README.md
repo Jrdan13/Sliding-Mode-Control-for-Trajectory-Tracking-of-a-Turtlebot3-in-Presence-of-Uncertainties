@@ -10,11 +10,11 @@ https://github.com/user-attachments/assets/fa02d80a-7546-406f-a040-41f84cc2f1f9
 
 The video is also referenced in the [simulation release](https://github.com/Jrdan13/Sliding-Mode-Control-for-Trajectory-Tracking-of-a-Turtlebot3-in-Presence-of-Uncertainties/releases/tag/simulation).
 
-> **Validation status:** the software and launch workflows are maintained here, but the latest recovery changes still require a fresh build, automated test run, Gazebo disturbance trial and physical TurtleBot3 trial. Never interpret a successful build or a service response as proof of physical recovery.
+> **Validation status:** GitHub Actions now checks Python logic and the ROS 2 Humble package build/tests. Gazebo/RViz runtime behavior and physical TurtleBot3 disturbance recovery still require supervised experiments; a passing build or accepted wrench request is not proof of successful recovery.
 
 ## Real TurtleBot3 experiment — without disturbances
 
-The image below shows the physical TurtleBot3 tracking the figure-eight reference on the real floor. RViz displays the reference and measured robot paths, while the live dashboard plots the tracking errors, sliding surfaces and velocity commands. This is a **nominal experiment without an intentionally applied disturbance**; it demonstrates real-robot trajectory tracking, not disturbance-recovery performance.
+The image below shows the physical TurtleBot3 tracking the figure-eight reference on the real floor. RViz displays the reference and measured robot paths; the live interface also provides a red moving marker for the virtual reference point currently followed by the robot. The dashboard plots the tracking errors, sliding surfaces and velocity commands. This is a **nominal experiment without an intentionally applied disturbance**; it demonstrates real-robot trajectory tracking, not disturbance-recovery performance.
 
 ![Real TurtleBot3 figure-eight tracking experiment without disturbances](https://github.com/user-attachments/assets/55b55e84-b231-40a9-aebc-59fd32354665)
 
@@ -85,7 +85,7 @@ The [simulation release](https://github.com/Jrdan13/Sliding-Mode-Control-for-Tra
 |---|---|
 | `smc_core.py` | Paper-based sliding surfaces, equivalent/robust control and SMC calculations |
 | `trajectory_generator.py` | Single-pass figure-eight, circle and reconstructed paper trajectory |
-| `smc_controller_node.py` | ROS 2 state feedback, SMC loop, velocity adapter, start/stop and recovery state machine |
+| `smc_controller_node.py` | ROS 2 state feedback, SMC loop, velocity adapter, red moving follow-point marker, start/stop and recovery state machine |
 | `path_recovery.py` | Bounded, progress-aware projection onto the active path branch |
 | `disturbance_node.py` | Gazebo disturbance support |
 | `data_logger.py` | Timestamped CSV logging |
@@ -220,7 +220,7 @@ source /opt/ros/humble/setup.bash
 source ~/turtlebot3_ws/install/setup.bash
 cd ~/Sliding-Mode-Control-for-Trajectory-Tracking-of-a-Turtlebot3-in-Presence-of-Uncertainties/ros2_ws
 source install/setup.bash
-ros2 launch smc_turtlebot3 controller_only.launch.py trajectory:=figure_eight
+ros2 launch smc_turtlebot3 controller_only.launch.py trajectory:=figure_eight enable_disturbance:=true
 ```
 
 **Terminal 4 — dashboard**
@@ -237,7 +237,7 @@ After Gazebo, RViz, controller and dashboard are ready:
 ros2 service call /smc/start std_srvs/srv/Trigger "{}"
 ```
 
-Use the Gazebo disturbance configuration only after confirming the model/link name and service availability. Check the controller output for an explicit Gazebo acceptance message; a configured disturbance is not proof that the service applied it.
+The controller applies the scheduled Gazebo wrench through `/apply_link_wrench`; no second disturbance node is needed. Use `enable_disturbance:=false` for a nominal run. Confirm the model/link and service availability, then check the controller output for explicit Gazebo acceptance. A configured disturbance or accepted service request is not proof that the robot motion was measurably disturbed.
 
 ## 8. Physical TurtleBot3 experiment
 
