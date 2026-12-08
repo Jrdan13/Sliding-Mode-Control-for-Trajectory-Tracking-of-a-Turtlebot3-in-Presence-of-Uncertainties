@@ -8,7 +8,7 @@ This file records what is visible in the public GitHub repository. It is not a s
 ## Branches and pull requests
 
 - `main` is the current documentation and integration baseline.
-- `feature/smc-disturbance-recovery` is 9 commits behind `main` and contains no commits ahead of it. Do not use it as the default checkout target.
+- `feature/smc-disturbance-recovery` is behind `main` and contains no commits that are not already in `main`. Do not use it as the default checkout target.
 - Pull request [#3 — Add live red moving reference point for SMC tracking](https://github.com/Jrdan13/Sliding-Mode-Control-for-Trajectory-Tracking-of-a-Turtlebot3-in-Presence-of-Uncertainties/pull/3) remains open. It adds the `/smc/follow_point` marker and RViz display, but its description says a ROS 2 build and Gazebo/RViz runtime validation are still required. It has not been merged into `main`.
 
 Do not merge or describe the red moving point as runtime-validated until those checks have been completed.
