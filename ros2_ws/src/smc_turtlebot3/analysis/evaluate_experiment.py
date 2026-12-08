@@ -43,8 +43,19 @@ def load_rows(path):
                     f"Non-finite value in {key} at CSV line {line_number} (phase={phase})"
                 )
 
-            # time_s is the paused trajectory clock. Prefer experiment_time_s
-            # for plots and duration metrics so recovery time is represented.
+            # Preserve the paused trajectory clock for path-time metrics.
+            trajectory_time = row.get("trajectory_time_s", "")
+            values["trajectory_time_s"] = values["time_s"]
+            if trajectory_time not in (None, ""):
+                try:
+                    values["trajectory_time_s"] = float(trajectory_time)
+                except (TypeError, ValueError):
+                    raise ValueError(
+                        f"Invalid trajectory_time_s at CSV line {line_number}"
+                    )
+
+            # Use continuous experiment time for plots so recovery duration
+            # remains visible while the trajectory clock is paused.
             experiment_time = row.get("experiment_time_s", "")
             if experiment_time not in (None, ""):
                 try:
@@ -55,6 +66,8 @@ def load_rows(path):
                     )
             if not math.isfinite(values["time_s"]):
                 raise ValueError(f"Non-finite time at CSV line {line_number}")
+            if not math.isfinite(values["trajectory_time_s"]):
+                raise ValueError(f"Non-finite trajectory time at CSV line {line_number}")
 
             try:
                 values["disturbance_active"] = int(
@@ -88,9 +101,11 @@ def calculate_metrics(rows):
         }
 
     times = [r["time_s"] for r in rows]
+    trajectory_times = [r["trajectory_time_s"] for r in rows]
     metrics = {
         "samples": len(rows),
-        "tracking_duration_s": times[-1] - times[0],
+        "experiment_duration_s": times[-1] - times[0],
+        "tracking_duration_s": trajectory_times[-1] - trajectory_times[0],
         "position_error_m": stats(position_errors),
         "longitudinal_error_m": stats(longitudinal),
         "lateral_error_m": stats(lateral),
@@ -191,7 +206,8 @@ def main():
     make_plots(rows, position_errors, output_dir, csv_path.stem)
 
     print(f"Samples analyzed: {metrics['samples']}")
-    print(f"Tracking duration: {metrics['tracking_duration_s']:.2f} s")
+    print(f"Experiment duration: {metrics['experiment_duration_s']:.2f} s")
+    print(f"Trajectory time: {metrics['tracking_duration_s']:.2f} s")
     print(f"Position RMSE: {metrics['position_error_m']['rmse']:.4f} m")
     print(f"Position maximum error: {metrics['position_error_m']['max_abs']:.4f} m")
     print(f"Lateral RMSE: {metrics['lateral_error_m']['rmse']:.4f} m")
