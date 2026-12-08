@@ -8,14 +8,6 @@ This directory stores visual evidence and demonstration material for the TurtleB
 - [screenshots/](screenshots/README.md) — Gazebo, RViz2, dashboard and real-robot photographs.
 - [plots/](plots/README.md) — analytical plots exported from experiment CSV files.
 
-## Naming recommendations
-
-Use descriptive names with the experiment type and date, for example:
-
-- `real_robot_nominal_YYYYMMDD.mp4`
-- `real_robot_disturbance_recovery_YYYYMMDD.mp4`
-- `rviz_real_robot_YYYYMMDD.png`
-- `dashboard_real_robot_YYYYMMDD.png`
 
 Only label a recording as a successful disturbance-recovery demonstration when the video and corresponding CSV show the deviation, RECOVERY transition, reacquisition, resumed tracking and final stop.
 
