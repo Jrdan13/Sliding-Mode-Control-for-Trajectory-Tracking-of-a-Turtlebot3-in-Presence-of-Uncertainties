@@ -2,7 +2,7 @@
 <package format="3">
   <name>smc_turtlebot3</name>
   <version>0.2.0</version>
-  <description>Sliding-mode trajectory tracking experiments for TurtleBot3 Burger in Gazebo Classic.</description>
+  <description>ROS 2 sliding-mode trajectory tracking and recovery experiments for TurtleBot3 Burger in simulation and on hardware.</description>
   <maintainer email="maintainer@example.com">Project Maintainer</maintainer>
   <license>MIT</license>
   <buildtool_depend>ament_python</buildtool_depend>
