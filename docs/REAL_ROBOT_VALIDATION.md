@@ -37,6 +37,7 @@ On the Raspberry Pi, leave the hardware bringup running:
 ```bash
 export ROS_DOMAIN_ID=30
 export TURTLEBOT3_MODEL=burger
+export LDS_MODEL=LDS-02
 source /opt/ros/humble/setup.bash
 source ~/turtlebot3_ws/install/setup.bash
 ros2 launch turtlebot3_bringup robot.launch.py
@@ -46,8 +47,8 @@ On the PC, build the latest branch:
 
 ```bash
 cd ~/Sliding-Mode-Control-for-Trajectory-Tracking-of-a-Turtlebot3-in-Presence-of-Uncertainties
-git switch feature/smc-disturbance-recovery
-git pull --ff-only origin feature/smc-disturbance-recovery
+git switch main
+git pull --ff-only origin main
 cd ros2_ws
 source /opt/ros/humble/setup.bash
 source ~/turtlebot3_ws/install/setup.bash
