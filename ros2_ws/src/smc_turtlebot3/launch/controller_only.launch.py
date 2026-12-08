@@ -1,5 +1,6 @@
 """Launch only the SMC controller; Gazebo must already be running."""
 import os
+
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument
@@ -14,6 +15,8 @@ def generate_launch_description():
     initial_error = LaunchConfiguration("initial_x_error")
     delta_alpha = LaunchConfiguration("delta_alpha_max")
     delta_beta = LaunchConfiguration("delta_beta_max")
+    enable_disturbance = LaunchConfiguration("enable_disturbance")
+
     controller = Node(
         package="smc_turtlebot3",
         executable="smc_controller",
@@ -26,7 +29,9 @@ def generate_launch_description():
                 "delta_alpha_max": ParameterValue(delta_alpha, value_type=float),
                 "delta_beta_max": ParameterValue(delta_beta, value_type=float),
                 "use_sim_time": True,
-                "enable_gazebo_disturbance": True,
+                "enable_gazebo_disturbance": ParameterValue(
+                    enable_disturbance, value_type=bool
+                ),
             },
         ],
     )
@@ -35,5 +40,6 @@ def generate_launch_description():
         DeclareLaunchArgument("initial_x_error", default_value="0.50"),
         DeclareLaunchArgument("delta_alpha_max", default_value="0.0"),
         DeclareLaunchArgument("delta_beta_max", default_value="0.0"),
+        DeclareLaunchArgument("enable_disturbance", default_value="true"),
         controller,
     ])
