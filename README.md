@@ -2,23 +2,25 @@
 
 ROS 2 Humble project for trajectory tracking with a sliding-mode controller (SMC), single-pass reference trajectories, disturbance detection, path reacquisition and recovery on a TurtleBot3 Burger.
 
-## Simulation demonstration
+## Media gallery
 
-The following video shows the Gazebo simulation demonstration:
+### Gazebo simulation video
+
+The video below documents the TurtleBot3 Burger trajectory-tracking simulation in Gazebo.
 
 https://github.com/user-attachments/assets/fa02d80a-7546-406f-a040-41f84cc2f1f9
 
-The video is also referenced in the [simulation release](https://github.com/Jrdan13/Sliding-Mode-Control-for-Trajectory-Tracking-of-a-Turtlebot3-in-Presence-of-Uncertainties/releases/tag/simulation).
+[Open the simulation release](https://github.com/Jrdan13/Sliding-Mode-Control-for-Trajectory-Tracking-of-a-Turtlebot3-in-Presence-of-Uncertainties/releases/tag/simulation).
 
-> **Validation status:** GitHub Actions now checks Python logic and the ROS 2 Humble package build/tests. Gazebo/RViz runtime behavior and physical TurtleBot3 disturbance recovery still require supervised experiments; a passing build or accepted wrench request is not proof of successful recovery.
-
-## Real TurtleBot3 experiment — without disturbances
-
-The image below shows the physical TurtleBot3 tracking the figure-eight reference on the real floor. RViz displays the reference and measured robot paths; the live interface also provides a red moving marker for the virtual reference point currently followed by the robot. The dashboard plots the tracking errors, sliding surfaces and velocity commands. This is a **nominal experiment without an intentionally applied disturbance**; it demonstrates real-robot trajectory tracking, not disturbance-recovery performance.
+### Real TurtleBot3 — figure-eight tracking
 
 ![Real TurtleBot3 figure-eight tracking experiment without disturbances](https://github.com/user-attachments/assets/55b55e84-b231-40a9-aebc-59fd32354665)
 
-The [simulation release](https://github.com/Jrdan13/Sliding-Mode-Control-for-Trajectory-Tracking-of-a-Turtlebot3-in-Presence-of-Uncertainties/releases/tag/simulation) repeats these demonstration links. It currently has no downloadable binary release assets.
+This is a **nominal physical-robot experiment without an intentionally applied disturbance**. It demonstrates real-robot trajectory tracking; it is not evidence of disturbance-recovery performance.
+
+> **Screenshots:** The repository currently has no committed screenshot files in `media/screenshots/`. Add the screenshot attachments there to display the RViz, dashboard and robot-setup captures in this gallery.
+
+> **Validation status:** GitHub Actions checks the Python logic and ROS 2 Humble package build/tests. Gazebo/RViz runtime behavior and physical TurtleBot3 disturbance recovery still require supervised experiments; a passing build or accepted wrench request is not proof of successful recovery.
 
 ## Quick navigation
 
