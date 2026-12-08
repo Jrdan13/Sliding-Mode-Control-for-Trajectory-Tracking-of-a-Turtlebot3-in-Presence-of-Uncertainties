@@ -96,7 +96,8 @@ The [simulation release](https://github.com/Jrdan13/Sliding-Mode-Control-for-Tra
 | `disturbance_node.py` | Gazebo disturbance support |
 | `data_logger.py` | Timestamped CSV logging |
 | `live_dashboard.py` | Live path, error, sliding-surface and command plots |
-| `analyze_results.py` | Offline metrics and figures |
+| `analyze_results.py` | Offline CSV metrics and figures with recovery-aware phase accounting |
+| `evaluate_experiment.py` | Detailed experiment metrics and trajectory/error/sliding-surface plots using continuous experiment time |
 
 ## 2. Controller and platform adaptation
 
