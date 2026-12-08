@@ -319,7 +319,12 @@ Analyze one run:
 python3 src/smc_turtlebot3/analysis/analyze_results.py results/figure_eight_<timestamp>.csv
 ```
 
-The analysis writes a JSON metrics file and trajectory/error/sliding-surface plots beside the CSV. Preserve raw CSVs and do not overwrite trial data.
+For the detailed report and plots, run:
+```bash
+python3 src/smc_turtlebot3/analysis/evaluate_experiment.py results/figure_eight_<timestamp>.csv
+```
+
+The first tool writes a compact JSON metrics file beside the CSV. The detailed evaluator writes a metrics folder with trajectory, error, sliding-surface and velocity plots; it preserves recovery time on the continuous experiment clock and accepts intentionally undefined SMC surfaces during geometric recovery. Preserve raw CSVs and do not overwrite trial data.
 
 A successful recovery trial must show all of the following:
 - a measurable deviation from the reference;
