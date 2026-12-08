@@ -313,6 +313,10 @@ A successful recovery trial must show all of the following:
 
 A disturbance marker, a plot, or a successful ROS service call alone does not satisfy these criteria.
 
+## Media
+
+Demonstration videos, real-robot photographs, RViz screenshots and analytical plots belong in [`media/`](media/README.md). See the [video guidelines](media/videos/README.md), [screenshot guidelines](media/screenshots/README.md) and [plot guidelines](media/plots/README.md). Only describe a physical disturbance-recovery run as successful when its video and CSV satisfy the acceptance criteria above.
+
 ## 10. Scientific limitations
 
 - The path geometry and velocity profiles are reconstructed approximations because the paper does not provide waypoint arrays.
