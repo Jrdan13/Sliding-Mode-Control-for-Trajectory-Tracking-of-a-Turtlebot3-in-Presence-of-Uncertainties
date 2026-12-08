@@ -18,7 +18,7 @@ The image below shows the physical TurtleBot3 tracking the figure-eight referenc
 
 ![Real TurtleBot3 figure-eight tracking experiment without disturbances](https://github.com/user-attachments/assets/55b55e84-b231-40a9-aebc-59fd32354665)
 
-See the [simulation release](https://github.com/Jrdan13/Sliding-Mode-Control-for-Trajectory-Tracking-of-a-Turtlebot3-in-Presence-of-Uncertainties/releases/tag/simulation) for the complete demonstration media and accompanying experiment material.
+The [simulation release](https://github.com/Jrdan13/Sliding-Mode-Control-for-Trajectory-Tracking-of-a-Turtlebot3-in-Presence-of-Uncertainties/releases/tag/simulation) repeats these demonstration links. It currently has no downloadable binary release assets.
 
 ## Quick navigation
 
@@ -167,8 +167,8 @@ Never enable Gazebo wrench injection on physical hardware.
 ```bash
 cd ~/Sliding-Mode-Control-for-Trajectory-Tracking-of-a-Turtlebot3-in-Presence-of-Uncertainties
 git fetch origin
-git switch feature/smc-disturbance-recovery
-git pull --ff-only origin feature/smc-disturbance-recovery
+git switch main
+git pull --ff-only origin main
 
 cd ros2_ws
 source /opt/ros/humble/setup.bash
@@ -236,6 +236,7 @@ The Raspberry Pi runs hardware bringup. The PC runs the SMC controller, RViz and
 ```bash
 export ROS_DOMAIN_ID=30
 export TURTLEBOT3_MODEL=burger
+export LDS_MODEL=LDS-02
 source /opt/ros/humble/setup.bash
 source ~/turtlebot3_ws/install/setup.bash
 ros2 launch turtlebot3_bringup robot.launch.py
@@ -315,7 +316,9 @@ A disturbance marker, a plot, or a successful ROS service call alone does not sa
 
 ## Media
 
-Demonstration videos, real-robot photographs, RViz screenshots and analytical plots belong in [`media/`](media/README.md). See the [video guidelines](media/videos/README.md), [screenshot guidelines](media/screenshots/README.md) and [plot guidelines](media/plots/README.md). Only describe a physical disturbance-recovery run as successful when its video and CSV satisfy the acceptance criteria above.
+Demonstration videos, real-robot photographs, RViz screenshots and analytical plots belong in [`media/`](media/README.md). The media index distinguishes the currently available GitHub-hosted attachments from files that still need to be uploaded into the repository. See the [video guidelines](media/videos/README.md), [screenshot guidelines](media/screenshots/README.md) and [plot guidelines](media/plots/README.md). Only describe a physical disturbance-recovery run as successful when its video and CSV satisfy the acceptance criteria above.
+
+For the documentation index and current repository/validation status, see [`docs/README.md`](docs/README.md) and [`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md).
 
 ## 10. Scientific limitations
 
