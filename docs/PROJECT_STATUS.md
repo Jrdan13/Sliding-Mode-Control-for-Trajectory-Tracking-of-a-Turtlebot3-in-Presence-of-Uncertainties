@@ -9,9 +9,11 @@ This file records what is visible in the public GitHub repository. It is not a s
 
 - `main` is the current documentation and integration baseline.
 - `feature/smc-disturbance-recovery` is behind `main` and contains no commits that are not already in `main`. Do not use it as the default checkout target.
-- Pull request [#3 — Add live red moving reference point for SMC tracking](https://github.com/Jrdan13/Sliding-Mode-Control-for-Trajectory-Tracking-of-a-Turtlebot3-in-Presence-of-Uncertainties/pull/3) remains open. It adds the `/smc/follow_point` marker and RViz display, but its description says a ROS 2 build and Gazebo/RViz runtime validation are still required. It has not been merged into `main`.
+- Pull request [#3 — Add live red moving reference point for SMC tracking](https://github.com/Jrdan13/Sliding-Mode-Control-for-Trajectory-Tracking-of-a-Turtlebot3-in-Presence-of-Uncertainties/pull/3) remains open and is currently reported as not mergeable. It adds the `/smc/follow_point` marker and RViz display, but its description says a ROS 2 build and Gazebo/RViz runtime validation are still required.
+- The PR's two automated Python workflows completed successfully. These checks do not replace a ROS 2 colcon build or Gazebo/RViz runtime test.
+- The feature has not been merged into `main`.
 
-Do not merge or describe the red moving point as runtime-validated until those checks have been completed.
+Do not merge or describe the red moving point as runtime-validated until the branch is reconciled with `main` and the ROS 2/Gazebo/RViz checks have been completed.
 
 ## Media inventory
 
