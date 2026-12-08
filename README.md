@@ -35,6 +35,12 @@ The [simulation release](https://github.com/Jrdan13/Sliding-Mode-Control-for-Tra
 ```text
 .
 ├── README.md
+├── LICENSE
+├── .github/
+│   └── workflows/
+│       ├── python-tests.yml
+│       ├── smc-tests.yml
+│       └── ros2-humble.yml
 ├── docs/
 │   ├── README.md
 │   ├── PROJECT_STATUS.md
