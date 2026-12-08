@@ -8,7 +8,7 @@
 
 - `main` is the integration branch and contains the current ROS 2 package, documentation and RViz configuration.
 - The red moving reference marker is now integrated on `main`: the controller publishes `/smc/follow_point`, and the RViz configuration displays it as a red sphere.
-- Pull request [#3 — Add live red moving reference point for SMC tracking](https://github.com/Jrdan13/Sliding-Mode-Control-for-Trajectory-Tracking-of-a-Turtlebot3-in-Presence-of-Uncertainties/pull/3) is superseded by the direct integration on `main`; it should not be merged separately.
+- Pull request [#3 — Add live red moving reference point for SMC tracking](https://github.com/Jrdan13/Sliding-Mode-Control-for-Trajectory-Tracking-of-a-Turtlebot3-in-Presence-of-Uncertainties/pull/3) was superseded by the direct integration on `main` and has been closed without merging the stale branch.
 - `feature/smc-disturbance-recovery` is not the integration target. Use `main` for current instructions.
 
 ## Code and launch corrections
@@ -18,6 +18,7 @@
 - `smc_experiment.launch.py` exposes the same option (default: `false`) and no longer starts a second, incompatible disturbance process.
 - The standalone `smc_disturbance` executable has also been aligned with Gazebo's `ApplyLinkWrench` service.
 - The ROS package declares the `visualization_msgs` dependency required by the marker publisher.
+- The detailed CSV evaluator now tolerates intentionally undefined SMC surfaces during `recovery`/`finalizing` and plots against continuous `experiment_time_s`, while retaining path-clock duration separately.
 
 ## Automated validation
 
