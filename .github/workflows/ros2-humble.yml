@@ -10,20 +10,17 @@ on:
 jobs:
   ros2-build-and-test:
     runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    container:
+      image: ros:humble-ros-base
     steps:
       - uses: actions/checkout@v4
-      - name: Set up ROS 2 Humble
-        uses: ros-tooling/setup-ros@v0.7
-        with:
-          required-ros-distributions: humble
-      - name: Install colcon and rosdep
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y python3-colcon-common-extensions python3-rosdep
-      - name: Resolve package dependencies
+      - name: Install build tools and resolve dependencies
         shell: bash
         run: |
-          sudo rosdep init 2>/dev/null || true
+          apt-get update
+          apt-get install -y python3-colcon-common-extensions python3-rosdep
+          rosdep init 2>/dev/null || true
           rosdep update
           source /opt/ros/humble/setup.bash
           rosdep install --from-paths ros2_ws/src --ignore-src --rosdistro humble -r -y
