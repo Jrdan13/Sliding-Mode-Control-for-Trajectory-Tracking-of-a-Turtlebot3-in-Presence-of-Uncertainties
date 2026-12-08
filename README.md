@@ -4,23 +4,41 @@ ROS 2 Humble project for trajectory tracking with a sliding-mode controller (SMC
 
 ## Media gallery
 
-### Gazebo simulation video
+### Physical TurtleBot3 experiments
 
-The video below documents the TurtleBot3 Burger trajectory-tracking simulation in Gazebo.
+These two videos are the real-robot trials added to `media/`:
 
-https://github.com/user-attachments/assets/fa02d80a-7546-406f-a040-41f84cc2f1f9
+| Trial | Video |
+|---|---|
+| Nominal tracking — no intentional disturbance | [Watch `no_disturb.mp4`](media/no_disturb.mp4) |
+| Tracking with an applied disturbance | [Watch `disturb.mp4`](media/disturb.mp4) |
+
+The clips document the physical experiments. A successful disturbance-recovery claim must still be supported by the corresponding CSV logs showing the deviation, `TRACKING → RECOVERY → TRACKING` transitions, resumed progress and final stop.
+
+### Physical-robot screenshots
+
+The following captures are from the real TurtleBot3 test session:
+
+| Capture | Screenshot |
+|---|---|
+| Test capture — 09:37:33 | ![Physical TurtleBot3 test screenshot 09:37:33](media/Screenshot%20from%202026-12-07%2009-37-33.png) |
+| Test capture — 09:37:53 | ![Physical TurtleBot3 test screenshot 09:37:53](media/Screenshot%20from%202026-12-07%2009-37-53.png) |
+| Test capture — 09:42:58 | ![Physical TurtleBot3 test screenshot 09:42:58](media/Screenshot%20from%202026-12-07%2009-42-58.png) |
+| Test capture — 09:43:30 | ![Physical TurtleBot3 test screenshot 09:43:30](media/Screenshot%20from%202026-12-07%2009-43-30.png) |
+
+### Gazebo simulation
+
+[Watch the Gazebo simulation video](https://github.com/user-attachments/assets/fa02d80a-7546-406f-a040-41f84cc2f1f9).
 
 [Open the simulation release](https://github.com/Jrdan13/Sliding-Mode-Control-for-Trajectory-Tracking-of-a-Turtlebot3-in-Presence-of-Uncertainties/releases/tag/simulation).
 
-### Real TurtleBot3 — figure-eight tracking
+### Previous physical-robot photo
 
-![Real TurtleBot3 figure-eight tracking experiment without disturbances](https://github.com/user-attachments/assets/55b55e84-b231-40a9-aebc-59fd32354665)
+![Real TurtleBot3 figure-eight tracking experiment](https://github.com/user-attachments/assets/55b55e84-b231-40a9-aebc-59fd32354665)
 
-This is a **nominal physical-robot experiment without an intentionally applied disturbance**. It demonstrates real-robot trajectory tracking; it is not evidence of disturbance-recovery performance.
+This earlier photo documents nominal physical trajectory tracking; it is not evidence of disturbance-recovery performance.
 
-> **Screenshots:** The repository currently has no committed screenshot files in `media/screenshots/`. Add the screenshot attachments there to display the RViz, dashboard and robot-setup captures in this gallery.
-
-> **Validation status:** GitHub Actions checks the Python logic and ROS 2 Humble package build/tests. Gazebo/RViz runtime behavior and physical TurtleBot3 disturbance recovery still require supervised experiments; a passing build or accepted wrench request is not proof of successful recovery.
+> **Validation status:** GitHub Actions checks the Python logic and ROS 2 Humble package build/tests. Runtime behavior and physical disturbance recovery must be assessed from the actual experiment logs and supervised trials; a passing build or accepted disturbance request alone is not proof of successful recovery.
 
 ## Quick navigation
 
