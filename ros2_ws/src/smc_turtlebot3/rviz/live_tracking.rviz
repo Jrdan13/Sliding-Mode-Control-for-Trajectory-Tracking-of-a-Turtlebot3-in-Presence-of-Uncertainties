@@ -8,6 +8,7 @@ Panels:
         - /RobotModel1
         - /Reference Path1
         - /Actual Path1
+        - /Follow Point1
       Splitter Ratio: 0.5
     Tree Height: 500
   - Class: rviz_common/Selection
@@ -61,7 +62,8 @@ Visualization Manager:
       Value: true
       Visual Enabled: true
       Collision Enabled: false
-    - Class: rviz_default_plugins/Path
+    - Alpha: 1
+      Class: rviz_default_plugins/Path
       Enabled: true
       Name: Reference Path
       Topic:
@@ -79,7 +81,8 @@ Visualization Manager:
         Y: 0
         Z: 0.02
       Value: true
-    - Class: rviz_default_plugins/Path
+    - Alpha: 1
+      Class: rviz_default_plugins/Path
       Enabled: true
       Name: Actual Path
       Topic:
@@ -96,6 +99,19 @@ Visualization Manager:
         X: 0
         Y: 0
         Z: 0.04
+      Value: true
+    - Class: rviz_default_plugins/Marker
+      Enabled: true
+      Marker Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /smc/follow_point
+      Name: Follow Point
+      Namespaces:
+        smc_reference: true
+      Queue Size: 100
       Value: true
   Enabled: true
   Global Options:
