@@ -1,39 +1,45 @@
 # Repository status
 
 **Last checked:** 8 December 2026  
-**Default branch:** `main`
-
-This file records what is visible in the public GitHub repository. It is not a substitute for a fresh ROS build or a robot experiment.
+**Default branch:** `main`  
+**Integrated revision:** live red follow-point marker and unified Gazebo disturbance launch.
 
 ## Branches and pull requests
 
-- `main` is the current documentation and integration baseline.
-- `feature/smc-disturbance-recovery` is behind `main` and contains no commits that are not already in `main`. Do not use it as the default checkout target.
-- Pull request [#3 — Add live red moving reference point for SMC tracking](https://github.com/Jrdan13/Sliding-Mode-Control-for-Trajectory-Tracking-of-a-Turtlebot3-in-Presence-of-Uncertainties/pull/3) remains open and is currently reported as not mergeable. It adds the `/smc/follow_point` marker and RViz display, but its description says a ROS 2 build and Gazebo/RViz runtime validation are still required.
-- The PR's two automated Python workflows completed successfully. These checks do not replace a ROS 2 colcon build or Gazebo/RViz runtime test.
-- The feature has not been merged into `main`.
+- `main` is the integration branch and contains the current ROS 2 package, documentation and RViz configuration.
+- The red moving reference marker is now integrated on `main`: the controller publishes `/smc/follow_point`, and the RViz configuration displays it as a red sphere.
+- Pull request [#3 — Add live red moving reference point for SMC tracking](https://github.com/Jrdan13/Sliding-Mode-Control-for-Trajectory-Tracking-of-a-Turtlebot3-in-Presence-of-Uncertainties/pull/3) is superseded by the direct integration on `main`; it should not be merged separately.
+- `feature/smc-disturbance-recovery` is not the integration target. Use `main` for current instructions.
 
-Do not merge or describe the red moving point as runtime-validated until the branch is reconciled with `main` and the ROS 2/Gazebo/RViz checks have been completed.
+## Code and launch corrections
+
+- Both simulation launch entry points now route scheduled disturbances through the controller's Gazebo `/apply_link_wrench` client.
+- `controller_only.launch.py` exposes `enable_disturbance` (default: `true`).
+- `smc_experiment.launch.py` exposes the same option (default: `false`) and no longer starts a second, incompatible disturbance process.
+- The standalone `smc_disturbance` executable has also been aligned with Gazebo's `ApplyLinkWrench` service.
+- The ROS package declares the `visualization_msgs` dependency required by the marker publisher.
+
+## Automated validation
+
+- Existing Python checks compile the source and run the ROS-independent controller, trajectory and recovery tests.
+- A ROS 2 Humble GitHub Actions workflow has been added to resolve package dependencies, build the workspace with colcon and run package tests.
+- A green ROS 2 workflow confirms build/test success in CI; it does not validate Gazebo runtime behavior, RViz rendering on the target machine or physical robot behavior.
 
 ## Media inventory
 
-- The root README embeds a Gazebo demonstration video and a photograph of nominal physical figure-eight tracking.
-- Both are GitHub user-attachment URLs.
-- The simulation release page contains those links in its description, but the release has **zero downloadable release assets**.
-- The repository's `media/videos/`, `media/screenshots/` and `media/plots/` folders currently contain README guidance only. The attachments are not yet organized as files inside those folders.
+- The root README and simulation release contain GitHub-hosted attachment links for one Gazebo video and one physical TurtleBot3 photograph.
+- The public repository tree currently contains only README placeholders under `media/videos/`, `media/screenshots/` and `media/plots/`; no video or image binary is committed inside those folders.
+- The simulation release currently has no downloadable binary release assets.
 
-See [media organization](../media/README.md) for the proposed directory structure and the evidence currently available.
+See [media organization](../media/README.md) for the existing attachments and the intended folder structure.
 
-## Validation status
+## Validation criteria
 
-- The repository contains ROS 2 package source, launch files, configuration, RViz configuration, analysis scripts and unit tests.
-- A fresh build and test run against the current `main` commit has not been verified from this documentation review.
-- Gazebo disturbance acceptance must be distinguished from a measured change in robot motion.
-- A physical disturbance-recovery claim requires the actual deviation, `TRACKING -> RECOVERY`, reacquisition, `RECOVERY -> TRACKING`, continued path progress and final stop to be visible in the video and supported by the matching CSV.
+A disturbance-recovery result must be supported by a matching video and CSV showing:
+1. Measurable deviation after the external disturbance.
+2. A `TRACKING -> RECOVERY` transition.
+3. Reacquisition and a `RECOVERY -> TRACKING` transition.
+4. Continued progress along the remaining reference.
+5. Completion and final stop.
 
-## Next actions
-
-1. Build and run the automated tests from `main` on a ROS 2 Humble machine.
-2. Validate the red moving reference-point branch in Gazebo and RViz; then update or merge PR #3 only after successful checks.
-3. Upload the original media files into the matching `media/` subfolders, or attach large videos to a release and link them from the media index.
-4. Keep each experiment's original CSV and configuration/commit metadata with its analysis plots.
+Gazebo service acceptance alone is not evidence that the external wrench changed robot motion. On hardware, the disturbance is an unmeasured manual push; `/smc/mark_disturbance` only annotates the CSV and does not trigger recovery by itself.
