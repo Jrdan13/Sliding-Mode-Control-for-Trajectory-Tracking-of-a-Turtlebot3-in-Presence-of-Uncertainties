@@ -113,10 +113,11 @@ Verify the ROS graph:
 ros2 node list
 ros2 topic info /smc/reference_path
 ros2 topic info /smc/actual_path
+ros2 topic info /smc/follow_point
 ros2 topic hz /odom
 ```
 
-The controller should publish both path topics and receive odometry. RViz Fixed Frame is `odom`.
+The controller should publish both path topics and `/smc/follow_point`, and receive odometry. RViz Fixed Frame is `odom`; the red sphere is the current virtual reference point, not the physical robot position.
 
 ## 5. Nominal single-pass test
 
