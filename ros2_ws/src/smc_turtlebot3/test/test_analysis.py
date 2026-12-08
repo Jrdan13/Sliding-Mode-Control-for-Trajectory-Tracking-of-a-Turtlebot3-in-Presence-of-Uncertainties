@@ -61,7 +61,8 @@ def test_analysis_accepts_expected_nan_surfaces_during_recovery(tmp_path):
 
     assert math.isnan(rows[1]["s1"])
     assert [row["time_s"] for row in rows] == pytest.approx([0.5, 2.0, 3.5])
-    assert metrics["tracking_duration_s"] == pytest.approx(3.0)
+    assert metrics["experiment_duration_s"] == pytest.approx(3.0)
+    assert metrics["tracking_duration_s"] == pytest.approx(9.5)
 
 
 def test_analysis_rejects_nan_surface_during_tracking(tmp_path):
