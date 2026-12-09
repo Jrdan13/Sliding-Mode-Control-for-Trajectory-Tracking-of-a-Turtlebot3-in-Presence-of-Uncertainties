@@ -20,6 +20,7 @@ The clips document the physical experiments. A successful disturbance-recovery c
 The following captures are from the real TurtleBot3 test session:
 
 https://github.com/Jrdan13/Sliding-Mode-Control-for-Trajectory-Tracking-of-a-Turtlebot3-in-Presence-of-Uncertainties/issues/5#issue-6892286559
+https://github.com/Jrdan13/Sliding-Mode-Control-for-Trajectory-Tracking-of-a-Turtlebot3-in-Presence-of-Uncertainties/issues/4#issue-6892278302
 
 | Capture | Screenshot |
 |---|---|
